@@ -35886,7 +35886,8 @@ function devoDayPages(S, row, bk){
     + '<td><div class="pill" style="font-size:12.5pt;padding:2.6mm 2mm;font-weight:700">' + esc(row['제목'] || '') + '</div></td></tr></table>';
   var pg1 = titleRow + '<div style="height:6mm"></div><div class="badge" style="border-radius:99px;padding:1.8mm 8mm">' + esc(row['본문범위'] || '') + '</div><div style="height:3.5mm"></div><div class="panel" style="padding:6mm 8mm;min-height:236mm">' + verses + '</div>';
   var lines18 = new Array(18).join('<div class="ln"></div>') + '<div class="ln"></div>';
-  var lines13 = new Array(13).join('<div class="ln"></div>') + '<div class="ln"></div>';
+  /* v778: 「묵상하기」 칸(128mm)에 Messages 줄 + 13줄이면 마지막 줄이 칸 아래로 삐져나왔다 — 검증본 devo_full.py 처럼 12줄 */
+  var lines13 = new Array(12).join('<div class="ln"></div>') + '<div class="ln"></div>';
   var lines14 = new Array(14).join('<div class="ln"></div>') + '<div class="ln"></div>';
   var lines8 = new Array(8).join('<div class="ln"></div>') + '<div class="ln"></div>';
   var pg2 = '<h1 class="daytitle">오늘의 말씀 묵상</h1><div style="height:6mm"></div><div class="badge">관찰하기</div>'
@@ -39389,7 +39390,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v777';
+var APP_VER = 'v778';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
