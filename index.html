@@ -29505,21 +29505,31 @@ function enforceBaseCuts(table, txt){
 
   var sm = transStructMarks(paras), marks = [];
   sm.heads.forEach(function(h, k){ marks.push({ i: h, role: (k + 1) + '대지 — ' + structHeadProp(paras[h]).slice(0, 22) }); });
-  paras.forEach(function(l, i){ if (transIsEx(l)) marks.push({ i: i, role: '예화 — ' + l.replace(/^(\(예화\)|ex\s*\))\s*/i, '').trim().slice(0, 22) }); });
-  if (sm.conc >= 0) marks.push({ i: sm.conc, role: '결론' });
+  var prevEx = -1;
+  paras.forEach(function(l, i){
+    if (!transIsEx(l)) return;
+    /* follow = 바로 잇따른 예화(사이에 대지·결론 머리 없고 글 줄 4개 이하) — 장수 상한을 넘을 때만 앞 예화 이미지에 묶는다(아래) */
+    var follow = prevEx >= 0 && paras.slice(prevEx + 1, i).filter(function(x){ return x; }).length <= 4 &&
+      !sm.heads.some(function(h){ return h > prevEx && h < i; }) && !(sm.conc > prevEx && sm.conc < i);
+    marks.push({ i: i, role: '예화 — ' + l.replace(/^(\(예화\)|ex\s*\))\s*/i, '').trim().slice(0, 22), follow: follow });
+    prevEx = i;
+  });
+  if (sm.conc >= 0) marks.push({ i: sm.conc, role: '결론', conc: true });
   var firstMark = marks.reduce(function(m, x){ return Math.min(m, x.i); }, paras.length), f0 = -1;
   for (var q = 0; q < paras.length; q++) if (paras[q]) { f0 = q; break; }
   if (f0 >= 0 && f0 < firstMark && !rows.some(function(r){ return gen(r) && r.i < firstMark; })) marks.push({ i: f0, role: '서론' });
 
-  function nextLine(i){ for (var k = i + 1; k < paras.length; k++) if (paras[k]) return k; return i; }
+  function nextLine(i, skipHeads){ for (var k = i + 1; k < paras.length; k++) if (paras[k] && !(skipHeads && isStructHead(paras[k]))) return k; return i; }   /* 결론은 대지 요약 줄을 건너뛴 첫 글 줄까지 */
   function onOther(r, m){ return marks.some(function(x){ return x !== m && Math.abs(r.i - x.i) < 0.6; }); }
   marks.sort(function(a, b){ return a.i - b.i; }).forEach(function(m){
-    var nx = nextLine(m.i);
+    var nx = nextLine(m.i, m.conc);
     var hit = rows.filter(function(r){ return gen(r) && !r.base && r.i > m.i - 0.6 && r.i < nx + 0.6 && !onOther(r, m); })[0];
-    var a = transUniqAnchor(paras, m.i, 0, 0) || paras[m.i].slice(0, 30);
-    if (hit) { if (Math.abs(hit.i - m.i) >= 0.6) { hit.i = m.i; hit.a = a; } hit.base = true; }   /* 바로 다음 줄의 컷 → 머리로 당김 */
-    else rows.push({ t: '일반', a: a, role: m.role, i: m.i, base: true });
+    var a = transUniqAnchor(paras, m.i, 0, 0) || (nx !== m.i && transUniqAnchor(paras, nx, 0, 0)) || paras[m.i].slice(0, 30);   /* 제목 없는 「ex)」 줄은 되찾을 수 없어 다음 줄로 */
+    if (hit) { if (Math.abs(hit.i - m.i) >= 0.6) { hit.i = m.i; hit.a = a; hit.role = m.role; } hit.base = true; }   /* 바로 다음 줄의 컷 → 머리로 당김 */
+    else rows.push({ t: '일반', a: a, role: m.role, i: m.i, base: true, spare: m.follow });
   });
+  /* 장수 상한(표지 포함 25장 = 일반 컷 24개)을 넘으면 잇따른 예화에 새로 넣은 컷만 뺀다(v525 의 묶기 — 예화 제목만 늘어놓은 옛 수련회 개요 등) */
+  if (rows.filter(gen).length > 24) rows = rows.filter(function(r){ return !r.spare; });
 
   rows.sort(function(a, b){ return a.i - b.i; });
   var out = [], seen = {};
