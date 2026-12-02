@@ -3518,7 +3518,7 @@ body.focusMode #refInsBar{bottom:72px}
           <option value="side">사이드 16:9만 (1920×1080)</option>
         </select>
         <div class="setHl"><label for="imgTopBandSel">1부 예배용 상단 띠</label><button class="hlpBtn" type="button" aria-expanded="false" title="도움말"><svg class=ico aria-hidden=true><use href=#i-info></use></svg></button></div>
-        <div class="hlpTx" hidden>프로젝터가 설교자 뒤 스크린에 비치는 공간용입니다. 1920×1080 화면의 위 1/3(1920×360)에만 그림을 넣고 아래 2/3는 검은색으로 둡니다. 「함께 만들기」면 위 규격에 더해 top-1920x1080 폴더에 한 벌(PNG)이 더 생깁니다. 그림은 새로 생성하지 않고 같은 배경의 세로 가운데를 잘라 씁니다.</div>
+        <div class="hlpTx" hidden>프로젝터가 설교자 뒤 스크린에 비치는 공간용입니다. 1920×1080 화면의 위 1/3(1920×360)에만 그림을 넣고 아래 2/3는 검은색으로 둡니다. 「함께 만들기」면 위 규격에 더해 top-1920x1080 폴더에 한 벌(PNG)이 더 생깁니다. 그림은 새로 생성하지 않고 같은 배경에서 가로로 긴 띠를 잘라 씁니다 — 자를 높이는 AI가 그림마다 인물 머리와 주제를 보고 정합니다. 본문이 길어 띠에 다 들어가지 않으면 같은 번호로 쪽을 나눕니다(05.png · 05-2.png).</div>
         <select id="imgTopBandSel">
           <option value="off">만들지 않음 (기본)</option>
           <option value="on">함께 만들기 (1920×1080 · 위 360만 그림)</option>
@@ -21595,7 +21595,8 @@ var AI_FEATURES = [
   { k: 'cardtrans', label: '카드원고·프롬프터 전환 시점', def: 'auto:sonnet', effort: 'medium', desc: '카드원고·프롬프터 원고에 이미지 전환 표시 자리 찾기(전환표의 원고 문장 ↔ 카드원고 줄·프롬프터 묶음, 글은 바꾸지 않음)' },
   { k: 'prompter', label: '프롬프터 원고', def: 'auto:opus', effort: 'high', desc: 'MemoMind 안경 프롬프터 — 카드원고를 목사님 문체(3줄 묶음·말하듯)로 다시 쓰기 [AI로 다시 쓰기]' },
   { k: 'imgprompt', label: '이미지 프롬프트 다시 쓰기', def: 'auto:sonnet', effort: '', desc: '이미지 낱장 재생성 창 — 한국어 설명을 반영해 영문 장면 프롬프트를 다시 쓰기' },
-  { k: 'illocr',   label: '예화 이미지 인식', def: 'auto:haiku',       effort: '',     desc: '예화 사진·캡처 글 옮겨 적기(인식 뒤 다듬기는 「기본 생성」 모델)' }
+  { k: 'illocr',   label: '예화 이미지 인식', def: 'auto:haiku',       effort: '',     desc: '예화 사진·캡처 글 옮겨 적기(인식 뒤 다듬기는 「기본 생성」 모델)' },
+  { k: 'bandcrop', label: '상단 띠 자리 잡기', def: 'auto:haiku',      effort: '',     desc: '1부 예배용 상단 띠 — 만든 그림에서 인물 머리·주제의 높이를 보고 띠를 자를 자리 정하기(그림마다 한 번)' }
 ];
 /* 목록을 못 받을 때(키 없음·에이전트 모드·오프라인) 쓰는 기본 목록 */
 var AI_MODELS_BUILTIN = [
@@ -25109,7 +25110,7 @@ function screenNoteKo(){
   if (vig) why.push('생성 후 앱이 가장자리를 어둡게 덮으므로');
   if (vig) note += ' ' + why.join(' ') + ', 주제와 가장 밝은 빛은 화면 가운데(가로·세로 각각 중앙 절반 이내)에 두어야 잘리거나 묻히지 않습니다. 비네팅이 강해 가로 70% 지점이면 이미 밝기가 절반 아래로 떨어집니다.';
   else if (m === 'both') note += ' 사이드가 가운데를 잘라 쓰므로, 주제와 가장 밝은 빛은 가운데 16:9 영역 안에 두어야 잘리지 않습니다.';
-  if (band) note += ' 상단 띠는 그림의 세로 가운데 띠만 잘라 쓰므로, 주제와 얼굴도 세로 가운데에 두어야 잘리지 않습니다.';
+  if (band) note += ' 상단 띠는 그림 높이의 ' + (m === 'side' ? '1/3' : '절반쯤') + '만 가로로 잘라 씁니다(자를 높이는 앱이 그림마다 인물 머리·주제를 보고 정함) — 인물의 머리와 윗몸이 그 띠 하나에 함께 들어오는 구도여야 합니다.';
   return note;
 }
 function screenTail(){
@@ -25139,10 +25140,11 @@ function screenTail(){
   var ar = (m === 'side')
     ? ' Widescreen 16:9.'
     : ' Ultra-wide cinemascope framing, aspect ratio about 2.57:1 (4160x1620).';
-  /* v780 상단 띠 — 같은 그림의 세로 가운데 띠(16:3)만 따로 쓰인다. 초광각 원본이면 높이의 약 48%,
-     16:9 원본이면 33% 만 남으므로, 주제·얼굴·빛을 그 안에 두라고 알려야 머리가 잘리지 않는다. */
+  /* v780 상단 띠 — 같은 그림에서 가로로 긴 띠(16:3)만 따로 쓰인다. 초광각 원본이면 높이의 약 48%, 16:9 원본이면 33%.
+     v782: 「세로 가운데에 두라」는 모델이 따르지 않아 머리가 잘렸다 → 자를 높이는 앱이 그림을 보고 정하고(bandPrep),
+     여기서는 머리와 윗몸이 띠 하나에 함께 들어오는 구도만 부탁한다. */
   var strip = ((typeof imgTopBand === 'function') && imgTopBand())
-    ? ' A short, very wide strip cut from the vertical middle of this image is also shown on its own, so keep the main subject, any faces and the brightest light within the middle ' + (m === 'side' ? 'third' : '45%') + ' of the frame height, letting the top and bottom carry only background.'
+    ? ' A short, very wide horizontal strip (about ' + (m === 'side' ? 'a third' : '45%') + ' of the frame height) is also cut from this image and shown on its own, so compose it so that each main figure\'s whole head and upper body fit together inside one such strip — no head touching the top edge, no figure so tall that head and hands cannot share the strip.'
     : '';
   return fill + safe + strip + ar;
 }
@@ -36393,7 +36395,7 @@ async function ensureScriptureFont(){
   } catch (e) { _scrFontFam = '"Noto Sans KR","Apple SD Gothic Neo",sans-serif'; }
   return _scrFontFam;
 }
-async function drawScriptureText(ctx, w, h, ref, verse, k){   /* v780 k = 글자 기준 배율(상단 띠 = 화면 높이/띠 높이, 그 밖 1) */
+async function drawScriptureText(ctx, w, h, ref, verse, k, pg){   /* v780 k = 글자 기준 배율(상단 띠 = 화면 높이/띠 높이, 그 밖 1) · v782 pg = 상단 띠의 쪽 {i: 그릴 쪽, n: 쪽 수(돌려줌)} */
   k = k || 1;
   var pk = k > 1 ? 1.5 : 2;   /* 줄 피치 — 띠는 높이가 낮아 1.5배로 좁혀 글자를 덜 줄인다 */
   var fam = await ensureScriptureFont();
@@ -36425,11 +36427,25 @@ async function drawScriptureText(ctx, w, h, ref, verse, k){   /* v780 k = 글자
   var fsMax = Math.round(h * k * 0.052), fsMin = Math.round(h * k * 0.026);
   var topY = Math.round(h * 0.10), maxBottom = h * 0.93;
   var fs = fsMax, lines = wrapAt(fsMax);
+  /* v782 상단 띠(pg): 글자를 읽을 만한 크기(1080 기준 4%) 밑으로는 줄이지 않는다 — 그래도 넘치면 쪽을 나눈다(NN-2, NN-3 …) */
+  if (pg) fsMin = Math.round(h * k * 0.040);
+  var fits = false;
   for (var f = fsMax; f >= fsMin; f -= 2){
     var ls = wrapAt(f);
     fs = f; lines = ls;
     var totalLines = (ref ? 1 : 0) + ls.length;
-    if (topY + totalLines * (f * pk) <= maxBottom) break;   /* 화면에 들어오면 이 크기로 확정 */
+    if (topY + totalLines * (f * pk) <= maxBottom) { fits = true; break; }   /* 화면에 들어오면 이 크기로 확정 */
+  }
+  if (pg){
+    pg.n = 1;
+    if (!fits){
+      fs = Math.round(h * k * 0.044); lines = wrapAt(fs);
+      var cap = Math.max(1, Math.floor((maxBottom - topY) / (fs * pk)) - (ref ? 1 : 0));   /* 한 쪽에 들어가는 본문 줄 수 */
+      pg.n = Math.ceil(lines.length / cap);
+      var per = Math.ceil(lines.length / pg.n), at = Math.min(pg.i || 0, pg.n - 1);         /* 쪽마다 고르게 */
+      lines = lines.slice(at * per, at * per + per);
+      if (ref) ref = ref + '  (' + (at + 1) + '/' + pg.n + ')';
+    }
   }
   ctx.filter = 'none';
   ctx.font = fs + 'px ' + fam;
@@ -36452,11 +36468,24 @@ async function deriveScriptureBg(srcCanvas, cut, fmt){
   ctx.drawImage(srcCanvas, 0, 0, w, h);
   var verse = cut ? String(cut.verse || '').trim() : '';
   verse = verse.replace(/^[\s"“”'『「]+/, '').replace(/[\s"“”'』」]+$/, '');   /* 데이터에 이미 붙은 따옴표 제거(이중 따옴표 방지) */
+  var pg = (verse && fmt && fmt.band) ? { i: 0, n: 1 } : null, clean = null;
+  if (pg) { clean = document.createElement('canvas'); clean.width = w; clean.height = h; clean.getContext('2d').drawImage(cv, 0, 0); }   /* 글자 없는 배경 — 둘째 쪽부터 다시 쓴다 */
   if (verse){
-    try { await drawScriptureText(ctx, w, h, String(cut.ref || '').trim(), verse, fmt && fmt.band ? fmt.h / fmt.band : 1); }
-    catch (e) { /* 텍스트 합성 실패 시 배경만이라도 저장(기존 동작) */ }
+    try { await drawScriptureText(ctx, w, h, String(cut.ref || '').trim(), verse, fmt && fmt.band ? fmt.h / fmt.band : 1, pg); }
+    catch (e) { if (pg) pg.n = 1; /* 텍스트 합성 실패 시 배경만이라도 저장(기존 동작) */ }
   }
-  return canvasToBlob(bandPad(cv, fmt), fmt && fmt.type, fmt && fmt.q);
+  var blob = await canvasToBlob(bandPad(cv, fmt), fmt && fmt.type, fmt && fmt.q);
+  /* v782 상단 띠에 본문이 다 들어가지 않으면 쪽을 나눈다 — 번호는 그대로 두고(프롬프터 ▶N 과 맞게) NN-2, NN-3 … 으로. 첫 쪽 blob 에 _more 로 붙여 돌려준다 */
+  if (pg && pg.n > 1){
+    blob._more = [];
+    for (var pi = 1; pi < pg.n; pi++){
+      var c2 = document.createElement('canvas'); c2.width = w; c2.height = h;
+      var x2 = c2.getContext('2d'); x2.drawImage(clean, 0, 0);
+      await drawScriptureText(x2, w, h, String(cut.ref || '').trim(), verse, fmt.h / fmt.band, { i: pi, n: pg.n });
+      blob._more.push(await canvasToBlob(bandPad(c2, fmt), fmt.type, fmt.q));
+    }
+  }
+  return blob;
 }
 /* ── 표지(#1) 텍스트 합성: 중앙 여백에 설교 제목(굵게, 1~2줄 균형 분할) + 본문 장절 ── */
 var _covFontFam = null;
@@ -36701,7 +36730,81 @@ var SCR_TOP = { w: 1920, h: 1080, band: 360, ar: '16:9', ext: '.png', type: 'ima
 var TOP_DIR = 'top-1920x1080/';
 function imgTopBand(){ return !!(state.settings && state.settings.imgTopBand); }
 /* 배경을 화면 규격에 잘라 맞춘다 — 띠 규격이면 띠 크기(1920×360)로 */
-function fitScreen(bg, s){ return fitCanvasCover(bg, s.w, s.band || s.h); }
+function fitScreen(bg, s){ return fitCanvasCover(bg, s.w, s.band || s.h, (s.band && bg && bg._bandAy != null) ? bg._bandAy : undefined); }
+/* ── v782 상단 띠 자리 잡기 (2026-12-02 목사님 제보 「인물의 머리가 잘려 나온다」) ──
+   띠는 그림 높이의 1/3~절반만 쓴다(초광각 원본 48%·16:9 원본 33%). 세로 가운데를 자르면 서 있는 인물은 머리가 잘린다 —
+   프롬프트로 「주제를 세로 가운데에」라고 시켜도 모델이 따르지 않았다. 그래서 만든 그림을 작게 줄여 AI 에게 보여 주고
+   머리·주제의 높이를 받아(P_BANDCROP) 띠를 자를 자리를 정한다(bandAyFrom). 값은 그 캔버스에 적어 둔다(bg._bandAy) —
+   본문 컷은 같은 캔버스에서 파생하므로 같은 자리를 쓴다. AI 를 쓸 수 없거나 실패하면 위쪽으로 올려 자른다(BAND_AY_FALLBACK).
+   직접 호출(fetch)인 까닭: callClaude 는 끝날 때 「생성 중」 화면을 내려, 이미지 생성 도중에 부르면 진행 화면이 사라진다. */
+var BAND_AY_FALLBACK = 0.2;
+var P_BANDCROP = [
+'You look at one picture and report where its main subject sits vertically, so that a very wide horizontal strip can be cut from it without cutting through anyone\'s head.',
+'Reply with JSON only, no prose: {"people": <number of main figures>, "head_top": <y>, "head_bottom": <y>, "focus_top": <y>, "focus_bottom": <y>}',
+'All y values are percentages of the image height: 0 = top edge, 100 = bottom edge.',
+'- Main figure(s) = the person(s) or animal(s) the picture is about (largest or nearest, usually near the centre). Ignore tiny background people.',
+'- head_top = the top of the highest main figure\'s head, including hair, hat, hood or head covering. head_bottom = the chin or neck line of the lowest main figure\'s head (for a figure seen from behind, the base of the neck). Use null for both when there is no main figure.',
+'- focus_top / focus_bottom = the vertical span that carries the meaning of the picture: for a figure, from the top of the head down to the waist or hands; with no figure, the main object or the most telling part of the scene (never empty sky or bare ground alone).'
+].join('\n');
+/* 띠가 원본 높이에서 차지하는 몫(0~1) */
+function bandWinFrac(cv){ return Math.min(1, (SCR_TOP.band / SCR_TOP.w) * (cv.width / cv.height)); }
+/* AI 답(j) → 자를 자리 0~1. 주제 가운데에 맞추되, 머리(위 여유 5%)가 먼저다. 읽을 수 없으면 null */
+function bandAyFrom(j, Hf){
+  function num(v){ return (typeof v === 'number' && isFinite(v)) ? Math.min(100, Math.max(0, v)) / 100 : null; }
+  if (!j) return null;
+  var ht = num(j.head_top), hb = num(j.head_bottom), ft = num(j.focus_top), fb = num(j.focus_bottom);
+  if (ft == null || fb == null || fb <= ft) { if (ht == null) return null; ft = ht; fb = Math.min(1, ht + Hf); }
+  var travel = 1 - Hf;
+  if (travel <= 0.001) return 0.5;
+  var top = (ft + fb) / 2 - Hf / 2;
+  if (ht != null){
+    var hb2 = (hb != null && hb > ht) ? hb : ht + 0.08;
+    if (hb2 + 0.03 > top + Hf) top = hb2 + 0.03 - Hf;   /* 턱 아래까지 들어오게 */
+    if (ht - 0.05 < top) top = ht - 0.05;                /* 머리 위 여유 — 머리가 먼저 */
+  }
+  top = Math.min(travel, Math.max(0, top));
+  return Math.round(top / travel * 50) / 50;
+}
+async function bandAiAsk(cv){
+  var W = Math.min(768, cv.width), H = Math.max(1, Math.round(cv.height * W / cv.width));
+  var sm = document.createElement('canvas'); sm.width = W; sm.height = H;
+  sm.getContext('2d').drawImage(cv, 0, 0, W, H);
+  var content = [
+    { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: sm.toDataURL('image/jpeg', 0.72).split(',')[1] } },
+    { type: 'text', text: 'Report the vertical positions for this picture as JSON.' }
+  ];
+  var text = '';
+  if (bridgeOn()){
+    if (!hostAgentOn()) throw new Error('no-ai');   /* 손으로 처리하는 브리지에는 컷마다 묻지 않는다 */
+    text = await Promise.race([
+      hostAgentCall(P_BANDCROP, content, null, { feature: 'bandcrop', maxTokens: 300, noOverlay: true }),
+      new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('timeout')); }, 45000); })
+    ]);
+  } else {
+    var key = realKey(); if (!key) throw new Error('no-ai');
+    var model = aiModelFor('bandcrop'), ctl = new AbortController(), tm = setTimeout(function(){ ctl.abort(); }, 25000);
+    try {
+      var res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST', signal: ctl.signal,
+        headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+        body: JSON.stringify({ model: model, max_tokens: 300, system: P_BANDCROP, messages: [{ role: 'user', content: content }] })
+      });
+      var rj = await res.json();
+      if (!res.ok) throw new Error((rj && rj.error && rj.error.message) || ('HTTP ' + res.status));
+      text = (rj.content || []).map(function(b){ return b && b.type === 'text' ? b.text : ''; }).join('');
+      try { aiUsageAdd('bandcrop', model, rj.usage); } catch (e) {}
+    } finally { clearTimeout(tm); }
+  }
+  return aiJson(String(text || ''));
+}
+/* 배경 캔버스에 띠 자리를 적어 둔다(한 캔버스에 한 번). 상단 띠를 만들지 않으면 아무것도 하지 않는다 */
+async function bandPrep(bg){
+  if (!bg || bg._bandAy != null || !imgTopBand()) return;
+  var ay = null;
+  try { if (!window._cascAbort) ay = bandAyFrom(await bandAiAsk(bg), bandWinFrac(bg)); } catch (e) {}
+  bg._bandAy = (ay == null) ? BAND_AY_FALLBACK : ay;
+  bg._bandAi = (ay != null);
+}
 /* 띠 규격이면 검은 1920×1080 판의 맨 위에 띠를 얹어 돌려준다. 아니면 그대로 */
 function bandPad(cv, s){
   if (!(s && s.band)) return cv;
@@ -36714,13 +36817,13 @@ function bandPad(cv, s){
 /* 생성 API에 요청할 비율 — 초광각을 쓰면 초광각으로 받아 두고 사이드는 그것을 잘라 만든다. */
 function imgGenAR(){ return imgScreens() === 'side' ? SCR_SIDE.ar : SCR_WIDE.ar; }
 /* src 를 w×h 로 맞춘 캔버스. 비율이 다르면 늘이지 않고 가운데 기준으로 잘라 채운다(cover). */
-function fitCanvasCover(src, w, h){
+function fitCanvasCover(src, w, h, ay){   /* ay(v782) = 세로로 잘라 낼 자리 0(맨 위)~1(맨 아래), 없으면 가운데 */
   var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   var ctx = cv.getContext('2d');
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   var sw = src.width, sh = src.height, k = Math.max(w / sw, h / sh);
   var dw = sw * k, dh = sh * k;
-  ctx.drawImage(src, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  ctx.drawImage(src, (w - dw) / 2, (h - dh) * (ay == null ? 0.5 : ay), dw, dh);
   return cv;
 }
 /* 이미지 생성 실패 원인을 남긴다 (v557) — 예전엔 전부 조용히 삼켜서, 폴백 프롬프트로
@@ -36808,12 +36911,14 @@ async function generateImageSetFromCuts(id, meta, cuts, TK){   /* v766 TK = 무�
       }
       /* ② 화면 규격마다 잘라 맞춘 뒤 각각 합성한다 — 제목·성구 텍스트는 규격별로 다시 앉혀야
          (초광각에 맞춘 글자를 나중에 자르면 좌우가 잘려 나가므로) 두 판 모두 온전하다. */
+      await bandPrep(bg);   /* v782 상단 띠를 자를 자리(머리가 잘리지 않게) — 띠를 만들 때만, 그림마다 한 번 */
       for (var t = 0; t < targets.length; t++){
         var T = targets[t], base = fitScreen(bg, T.s);
         var b = isDeriv ? await deriveScriptureBg(base, isScr ? c : null, T.s)
               : isCover ? await composeCoverBlob(base, meta, T.s)
               : await canvasToBlob(bandPad(base, T.s), T.s.type, T.s.q);
         out.file(T.dir + tag + T.s.ext, b);
+        (b._more || []).forEach(function(x, j){ out.file(T.dir + tag + '-' + (j + 2) + T.s.ext, x); });   /* v782 상단 띠의 긴 본문 = NN-2, NN-3 … */
       }
       made++;
     } catch (e2) {
@@ -36888,7 +36993,7 @@ function zipCutFile(zip, n){
 /* 컷 번호 n 의 모든 판(루트·하위 폴더·모든 확장자)을 zip 에서 제거 */
 function zipDropCut(zip, n){
   var tag = ('0' + n).slice(-2);
-  var re = new RegExp('(?:^|/)' + tag + '\\.(?:png|jpe?g)$', 'i');
+  var re = new RegExp('(?:^|/)' + tag + '(?:-\\d+)?\\.(?:png|jpe?g)$', 'i');   /* v782 상단 띠의 긴 본문 쪽(NN-2 …)도 */
   Object.keys(zip.files).forEach(function(k){ if (!zip.files[k].dir && re.test(k)) zip.remove(k); });
 }
 async function loadImgSetZip(meta){
@@ -37122,12 +37227,14 @@ async function imgComposeMade(made, meta){
   var targets = imgScreenTargets();
   for (var mi = 0; mi < made.length; mi++){
     var M = made[mi]; M.files = [];
+    await bandPrep(M.bg);   /* v782 */
     for (var ti = 0; ti < targets.length; ti++){
       var T = targets[ti], base = fitScreen(M.bg, T.s);
       var b = M.kind === 'scr' ? await deriveScriptureBg(base, M.cut, T.s)
             : M.kind === 'cover' ? await composeCoverBlob(base, meta, T.s)
             : await canvasToBlob(bandPad(base, T.s), T.s.type, T.s.q);
       M.files.push({ dir: T.dir, ext: T.s.ext, blob: b });
+      (b._more || []).forEach(function(x, j){ M.files.push({ dir: T.dir, ext: T.s.ext, blob: x, sub: j + 2 }); });   /* v782 상단 띠의 긴 본문 쪽 */
       if (ti === 0) M.blob = b;   /* 미리보기·낱장 저장은 기본 세트 */
     }
   }
@@ -37138,7 +37245,7 @@ async function imgZipPutMade(pack, made){
   for (var m = 0; m < made.length; m++){
     var tg = ('0' + made[m].n).slice(-2);
     zipDropCut(pack.zip, made[m].n);
-    made[m].files.forEach(function(f){ pack.zip.file(f.dir + tg + f.ext, f.blob); });
+    made[m].files.forEach(function(f){ pack.zip.file(f.dir + tg + (f.sub ? '-' + f.sub : '') + f.ext, f.blob); });
   }
   var out = await pack.zip.generateAsync({ type: 'blob', compression: 'STORE' });
   var w = await pack.h.createWritable(); await w.write(out); await w.close();
@@ -37150,7 +37257,7 @@ async function imgSaveMadeLoose(meta, made){
     var tg2 = ('0' + made[m2].n).slice(-2), fs2 = made[m2].files;
     for (var f2 = 0; f2 < fs2.length; f2++){
       var suffix = fs2[f2].dir === TOP_DIR ? '_상단띠' : fs2[f2].dir ? '_사이드' : '';   /* v780 */
-      await saveBlobToResults(fs2[f2].blob, base + '_재생성_' + tg2 + suffix + fs2[f2].ext);
+      await saveBlobToResults(fs2[f2].blob, base + '_재생성_' + tg2 + suffix + (fs2[f2].sub ? '-' + fs2[f2].sub : '') + fs2[f2].ext);
     }
   }
 }
@@ -37259,7 +37366,7 @@ async function zipShiftCuts(zip, N){
   var items = [];
   Object.keys(zip.files).forEach(function(k){
     if (zip.files[k].dir) return;
-    var m = k.match(/^((?:.*\/)?)(\d{1,3})(\.(?:png|jpe?g))$/i);
+    var m = k.match(/^((?:.*\/)?)(\d{1,3})((?:-\d+)?\.(?:png|jpe?g))$/i);
     if (m && +m[2] > N) items.push({ k: k, dir: m[1], n: +m[2], ext: m[3] });
   });
   items.sort(function(a, b){ return a.n - b.n; });   /* 작은 번호부터 — 한 칸 앞 자리는 늘 이미 비어 있다 */
@@ -37300,7 +37407,7 @@ async function imgLooseShift(meta, N){
   try {
     await eachResultFile(async function(e, parent){
       var nm = e.name.normalize ? e.name.normalize('NFC') : e.name;
-      var m = nm.match(/_재생성_(\d{1,3})((?:_사이드|_상단띠)?\.(?:png|jpe?g))$/i);
+      var m = nm.match(/_재생성_(\d{1,3})((?:_사이드|_상단띠(?:-\d+)?)?\.(?:png|jpe?g))$/i);
       if (m && +m[1] >= N && _nfcInclAny(nm, pre)) list.push({ dir: parent, name: e.name, nm: nm, n: +m[1], h: e });
     });
   } catch (e) { return 0; }
@@ -37310,7 +37417,7 @@ async function imgLooseShift(meta, N){
     var it = list[i];
     try {
       if (it.n > N){
-        var nn = it.nm.replace(/_재생성_\d{1,3}(?=(?:_사이드|_상단띠)?\.(?:png|jpe?g)$)/i, '_재생성_' + ('0' + (it.n - 1)).slice(-2));
+        var nn = it.nm.replace(/_재생성_\d{1,3}(?=(?:_사이드|_상단띠(?:-\d+)?)?\.(?:png|jpe?g)$)/i, '_재생성_' + ('0' + (it.n - 1)).slice(-2));
         var file = await it.h.getFile();
         var h2 = await it.dir.getFileHandle(nn, { create: true });
         var w = await h2.createWritable(); await w.write(file); await w.close();
@@ -37566,7 +37673,7 @@ async function zipUnshiftCuts(zip, N){
   var items = [];
   Object.keys(zip.files).forEach(function(k){
     if (zip.files[k].dir) return;
-    var m = k.match(/^((?:.*\/)?)(\d{1,3})(\.(?:png|jpe?g))$/i);
+    var m = k.match(/^((?:.*\/)?)(\d{1,3})((?:-\d+)?\.(?:png|jpe?g))$/i);
     if (m && +m[2] >= N) items.push({ k: k, dir: m[1], n: +m[2], ext: m[3] });
   });
   items.sort(function(a, b){ return b.n - a.n; });   /* 큰 번호부터 — 한 칸 뒤 자리는 늘 이미 비어 있다 */
@@ -37578,7 +37685,7 @@ async function zipUnshiftCuts(zip, N){
 }
 /* zip 의 #from 모든 판을 #to 자리에 그대로 베낀다 → 베낀 파일 수 */
 async function zipCopyCut(zip, from, to){
-  var re = new RegExp('^((?:.*/)?)' + ('0' + from).slice(-2) + '(\\.(?:png|jpe?g))$', 'i'), cnt = 0;
+  var re = new RegExp('^((?:.*/)?)' + ('0' + from).slice(-2) + '((?:-\\d+)?\\.(?:png|jpe?g))$', 'i'), cnt = 0;
   var ks = Object.keys(zip.files).filter(function(k){ return !zip.files[k].dir && re.test(k); });
   for (var i = 0; i < ks.length; i++){
     var m = ks[i].match(re);
@@ -37594,7 +37701,7 @@ async function imgLooseUnshift(meta, N){
   try {
     await eachResultFile(async function(e, parent){
       var nm = e.name.normalize ? e.name.normalize('NFC') : e.name;
-      var m = nm.match(/_재생성_(\d{1,3})((?:_사이드|_상단띠)?\.(?:png|jpe?g))$/i);
+      var m = nm.match(/_재생성_(\d{1,3})((?:_사이드|_상단띠(?:-\d+)?)?\.(?:png|jpe?g))$/i);
       if (m && +m[1] >= N && _nfcInclAny(nm, pre)) list.push({ dir: parent, name: e.name, nm: nm, n: +m[1], h: e });
     });
   } catch (e) { return 0; }
@@ -37603,7 +37710,7 @@ async function imgLooseUnshift(meta, N){
   for (var i = 0; i < list.length; i++){
     var it = list[i];
     try {
-      var nn = it.nm.replace(/_재생성_\d{1,3}(?=(?:_사이드|_상단띠)?\.(?:png|jpe?g)$)/i, '_재생성_' + ('0' + (it.n + 1)).slice(-2));
+      var nn = it.nm.replace(/_재생성_\d{1,3}(?=(?:_사이드|_상단띠(?:-\d+)?)?\.(?:png|jpe?g)$)/i, '_재생성_' + ('0' + (it.n + 1)).slice(-2));
       var file = await it.h.getFile();
       var h2 = await it.dir.getFileHandle(nn, { create: true });
       var w = await h2.createWritable(); await w.write(file); await w.close();
@@ -39529,7 +39636,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v781';
+var APP_VER = 'v782';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
@@ -43143,7 +43250,7 @@ function occKnobPaint(){
         if (pack){
           var files = [];
           for (var mi = 0; mi < nums.length; mi++){
-            var re = new RegExp('(?:^|/)' + ('0' + nums[mi]).slice(-2) + '\\.(?:png|jpe?g)$', 'i');
+            var re = new RegExp('(?:^|/)' + ('0' + nums[mi]).slice(-2) + '(?:-\\d+)?\\.(?:png|jpe?g)$', 'i');
             var ks = Object.keys(pack.zip.files).filter(function(k){ return !pack.zip.files[k].dir && re.test(k); });
             for (var ki = 0; ki < ks.length; ki++) files.push({ path: ks[ki], blob: await pack.zip.file(ks[ki]).async('blob') });
           }
