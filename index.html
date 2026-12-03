@@ -1169,6 +1169,12 @@ input[type=date]{cursor:pointer}
 .lbtYRefs .warn{font-size:var(--fs-xs);font-weight:700;color:var(--accent2)}
 .lbtYOpts{margin-top:8px}
 .lbtYOpts>summary{cursor:pointer;font-size:var(--fs-md);font-weight:700;color:var(--accent)}
+/* GBS 질문 (v783) */
+.lbtYGbs{margin-top:8px}
+.lbtYGbs>summary{cursor:pointer;font-size:var(--fs-md);font-weight:700;color:var(--accent)}
+.lbtYGbs>summary .warn{margin-left:6px;font-size:var(--fs-xs);color:var(--accent2)}
+.lbtYGbs label{display:block;margin-top:6px;font-size:var(--fs-xs);font-weight:700;color:var(--dim)}
+.lbtYGbs textarea{width:100%;font-size:var(--fs-sm);padding:4px 8px}
 /* 끌어 옮기기·넘침·빈 주일 (v599) */
 .lbtDrag{flex:0 0 auto;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;color:var(--dim);font-size:var(--fs-xl);line-height:1;padding:4px 6px;border-radius:var(--r-sm)}
 .lbtDrag:hover{color:var(--text);background:var(--card)}
@@ -27947,16 +27953,16 @@ function renderLbtYearPane(){
   if (!P) { box.innerHTML = '<div class="empty">왼쪽에서 연도와 빠지는 월·주일을 정한 뒤 [<svg class=ico aria-hidden=true><use href=#i-calendar></use></svg> 연간 계획 구상]을 눌러 주세요.</div>'; return; }
   lbtYearRelayout();
   var ok = !!Y.confirmed, used = lbtUsedMap();
-  var nW = 0, nSel = 0, nOpt = 0, nOver = 0, nEmpty = 0, nMon = 0;
+  var nW = 0, nSel = 0, nOpt = 0, nOver = 0, nEmpty = 0, nMon = 0, nGbs = 0;
   P.months.forEach(function(mo){
     if (mo.m) nMon++;
     nEmpty += mo.slots.length - mo.weeks.filter(function(w){ return w.d; }).length;
-    mo.weeks.forEach(function(w){ if (w.d) nW++; else nOver++; if (w.sel) nSel++; if (w.opts && w.opts.length) nOpt++; });
+    mo.weeks.forEach(function(w){ if (w.d) nW++; else nOver++; if (w.sel) nSel++; if (w.opts && w.opts.length) nOpt++; if (w.d && lbtGbsOk(w)) nGbs++; });
   });
   var drag = function(kind){ return ok ? '' : '<span class="lbtDrag" data-kind="' + kind + '" title="끌어서 ' + (kind === 'mon' ? '달 묶음' : '설교일') + ' 옮기기" aria-label="끌어서 옮기기">⠿</span>'; };
   var h = '<div class="card"><div class="lbtYHd"><b style="font-size:var(--fs-lg)">' + esc(String(Y.yr)) + ' 연간 설교 계획</b>' +
     '<span class="lbtYState' + (ok ? ' ok' : '') + '">' + (ok ? '✓ 확정' : '초안') + '</span></div>' +
-    '<div class="cnt" style="margin-top:4px">' + nMon + '개월 · 설교 주일 ' + nW + '회 · 개요 초안 ' + nOpt + '주' + (Y.at ? ' · 구상 ' + esc(Y.at) : '') +
+    '<div class="cnt" style="margin-top:4px">' + nMon + '개월 · 설교 주일 ' + nW + '회 · 개요 초안 ' + nOpt + '주' + (nGbs ? ' · GBS 질문 ' + nGbs + '주' + lbtGbsUpNote() : '') + (Y.at ? ' · 구상 ' + esc(Y.at) : '') +
       (nOver ? ' · <span style="color:var(--bad);font-weight:700">넘침 ' + nOver + '</span>' : '') +
       (nEmpty ? ' · <span style="color:var(--accent2);font-weight:700">빈 주일 ' + nEmpty + '</span>' : '') + '</div>' +
     (P.note ? '<div class="zvWhy" style="margin-top:8px">' + esc(P.note) + '</div>' : '') +
@@ -27970,6 +27976,8 @@ function renderLbtYearPane(){
           '<button class="btn sub" id="lbtY_refs" type="button"><svg class=ico aria-hidden=true><use href=#i-book></use></svg> 추천 본문 채우기</button>' +
           '<button class="btn sub" id="lbtY_regen" type="button"><svg class=ico aria-hidden=true><use href=#i-refresh></use></svg> 계획 다시 구상</button>') +
     '</div>' +
+    (ok ? '<div class="toolrow" style="margin-top:8px"><button class="btn sub" id="lbtY_gbs" type="button"><svg class=ico aria-hidden=true><use href=#i-help></use></svg> GBS 질문 만들기</button>' +   /* v783 — 단추가 많아 줄을 따로 둔다 */
+          (nGbs ? '<button class="btn sub" id="lbtY_gbsUp" type="button"><svg class=ico aria-hidden=true><use href=#i-send></use></svg> 길 앱에 올리기</button>' : '') + '</div>' : '') +
     (ok ? ((nOver || nEmpty) ? '<div class="cnt" style="margin-top:6px;font-size:var(--fs-sm);color:var(--accent2)">넘치는 주·빈 주일은 [<svg class=ico aria-hidden=true><use href=#i-edit></use></svg> 계획 고치기]에서 정리할 수 있습니다.</div>' : '')
         : '<div class="cnt" style="margin-top:6px;font-size:var(--fs-sm)">⠿ 손잡이를 끌어 다른 <b>달 묶음</b>이나 같은 달의 다른 <b>주제</b> 위에 놓으면 서로 자리가 바뀝니다(빈 주일 위에 놓으면 그 주일로 옮겨 갑니다). 월의 대주제·월 주제, 주마다의 가제와 질문 번호(예: 「Ⅰ-1, Ⅰ-3」 또는 그 달 분류면 「1, 3」)도 여기서 고칩니다.</div>') +
     '</div>';
@@ -28016,6 +28024,7 @@ function renderLbtYearPane(){
           }).join('') : '<span class="bad">질문이 없습니다 — 질문 번호를 넣어 주세요.</span>') +
           (w.dir ? '<span style="color:var(--text)">→ ' + esc(w.dir) + '</span>' : '') + '</div>' +
         lbtRefsHtml(w) +
+        (ok && !wo ? lbtGbsHtml(w) : '') +   /* v783 GBS 질문 */
         (ok ? '' : '<input type="text" class="lbtYIds" data-t="' + w.tid + '" placeholder="질문 번호 — 예) ' + (mo.g || 'Ⅰ') + '-1, ' + (mo.g || 'Ⅰ') + '-3" value="' + esc(w.ids.join(', ')) + '">' +
           '<input type="text" class="lbtYRefsIn" data-t="' + w.tid + '" placeholder="추천 본문 — 예) 창 22:1-14(이야기), 롬 8:28-39, 시 23:1-6" value="' + esc(lbtRefsLine(w)) + '">') +
         (hasOpt ? '<details class="lbtYOpts" data-t="' + w.tid + '"' + (w.open ? ' open' : '') + '><summary>개요 초안 선택지 ' + w.opts.length + '세트' + (w.at ? ' · ' + esc(w.at) : '') + '</summary>' +
@@ -28266,7 +28275,7 @@ async function aiLbtYearWeeks(ds){
 var LBT_ROW = '__WhyWay__';
 /* 동기화 JSON 모양을 바꾼 판. 바뀌면 서명만 새로 잡고 시각(u)은 올리지 않는다 — 모양 변경을 '방금 고친 것'으로 오인해
    다른 기기의 더 새 계획을 덮어쓰지 않게(lbtYearStamp). 형식을 또 바꾸면 이 숫자를 올릴 것. */
-var LBT_SYNC_FMT = 4;   /* 4 = 주제에 추천 본문(refs) (v602) */
+var LBT_SYNC_FMT = 5;   /* 5 = 주 행에 GBS 질문(gbs) (v783) · 4 = 주제에 추천 본문(refs) (v602) */
 function lbtPlanBlob(Y, lite){   /* lite = 추천 본문의 이유를 뺀 판(셀 한도 초과 때) */
   var P = Y.plan;
   return { yr: Y.yr, service: Y.service || '', offM: Y.offM || [], offD: Y.offD || [], req: Y.req || '', confirmed: !!Y.confirmed, at: Y.at || '',
@@ -28280,7 +28289,7 @@ function lbtWeekBlob(w, gen, lite){
     var c = {}; for (var k in o) if (k !== '_insta') c[k] = o[k];
     if (o._insta && o._insta.deck && !lite) c._insta = { deck: o._insta.deck, at: o._insta.at || '' };   /* 그림(bgs)은 싣지 않는다 */
     return c;
-  }) };
+  }), gbs: lbtGbsOk(w) ? { q: w.gbs.q, k: w.gbs.k || '', at: w.gbs.at || '' } : null };   /* v783 GBS 질문 */
 }
 function _lbtSig(o){ try { return JSON.stringify(o); } catch (e) { return ''; } }
 function lbtYearStamp(){
@@ -28392,7 +28401,7 @@ function lbtYearPull(){
             var lw = sameGen ? (lbtYWeekIn(old, tid) || {}) : {};   /* 같은 세대면 이 기기의 선택지·화면 상태는 그대로 둔다 */
             var lr = (old && lbtYWeekIn(old, tid)) || {};   /* 추천 본문이 없는 옛 형식(v601 이하 기기가 올린 행)이면 이 기기의 본문을 살린다 */
             var refs = Array.isArray(w.refs) ? w.refs.map(function(x){ var o = (lr.refs || []).filter(function(y){ return y.r === x.r; })[0] || {}; return { r: x.r, why: x.why != null ? x.why : (o.why || ''), story: !!x.story }; }) : (lr.refs || []);
-            return { tid: tid, d: '', pd: w.pd != null ? w.pd : (w.d || null), ids: w.ids || [], title: w.title || '', dir: w.dir || '', refs: refs, opts: lw.opts || [], at: lw.at || '', sel: !!lw.sel, open: !!lw.open,
+            return { tid: tid, d: '', pd: w.pd != null ? w.pd : (w.d || null), ids: w.ids || [], title: w.title || '', dir: w.dir || '', refs: refs, opts: lw.opts || [], at: lw.at || '', sel: !!lw.sel, open: !!lw.open, gbs: lw.gbs || null, gopen: !!lw.gopen,
               u: lw.u || 0, _lsig: lw._lsig, _psig: lw._psig };
           }) };
         }) };
@@ -28420,6 +28429,7 @@ function lbtYearPull(){
         if (o._insta && keep[i] && _lbtSig(keep[i].deck) === _lbtSig(o._insta.deck)) o._insta.bgs = keep[i].bgs;
         return o;
       });
+      if (rw.gbs) w.gbs = rw.gbs;   /* v783 — GBS 질문이 없는 옛 형식 행이면 이 기기의 질문을 그대로 둔다 */
       w.at = rw.at || ''; w.u = +rw.u; w._lsig = w._psig = _lbtSig(lbtWeekBlob(w, gen));
       changed = true;
     }); });
@@ -28906,7 +28916,158 @@ function lbtYearPaneClick(e){
   }
   var gsl = t.closest('.lbtYGenSlot');
   if (gsl) { withBusy(gsl, '만드는 중…', function(){ return aiLbtYearSlot(+gsl.dataset.mi, gsl.dataset.d).catch(function(er){ renderSyncState(); toast('주제 생성 실패: ' + er.message); }); })(); return true; }
+  var gbb = t.closest('#lbtY_gbs');   /* v783 GBS 질문 미리 만들기 */
+  if (gbb) {
+    lbtYearRelayout();
+    var gAll = [], gTodo = [];
+    P.months.forEach(function(mo){ mo.weeks.forEach(function(w){ if (!w.d || !(w.ids.length || w.title)) return; gAll.push(w.tid); if (!lbtGbsOk(w) || lbtGbsStale(w)) gTodo.push(w.tid); }); });
+    if (!gAll.length) { toast('질문을 만들 주가 없습니다 — 가제나 질문이 있는 주만 만듭니다.'); return true; }
+    (gTodo.length === gAll.length ? Promise.resolve('ok')
+      : uiChoose('GBS 질문이 이미 있는 주가 ' + (gAll.length - gTodo.length) + '개 있습니다.\n모두 새로 만들면 손으로 고친 질문도 새로 씁니다.', { okText: '모두 새로 만들기', extraText: gTodo.length ? '없거나 주제가 바뀐 주만(' + gTodo.length + ')' : '', cancelText: '취소' })
+    ).then(function(ch){
+      if (!ch || ch === 'cancel') return;
+      withBusy(gbb, '만드는 중…', function(){ return lbtGbsRun(ch === 'extra' ? gTodo : gAll); })();
+    });
+    return true;
+  }
+  var gone = t.closest('.lbtYGbsOne');
+  if (gone) { withBusy(gone, '만드는 중…', function(){ return lbtGbsRun([gone.dataset.t]); })(); return true; }
+  var gup = t.closest('#lbtY_gbsUp');
+  if (gup) { withBusy(gup, '올리는 중…', function(){ return lbtGbsToApp().catch(function(er){ toast('길 앱에 올리지 못했습니다: ' + er.message); }); })(); return true; }
   return false;
+}
+/* ══ v783 — GBS 질문 미리 만들기 · 길 앱에 올리기 (2026-12-03 목사님 요청) ══
+   주일 예배 뒤 GBS 에서 나눌 질문 셋(마음 열기 · 말씀 나눔 · 삶의 적용)을 확정한 연간 계획에서 한 해치를 미리 만든다.
+   설교 원고 없이 주일의 질문·기본 질문·추천 본문으로 쓴다(말씀 나눔은 추천 본문 하나를 골라 질문 안에 그 표기를 넣는다).
+   w.gbs = { q: [마음 열기, 말씀 나눔, 삶의 적용], k: 만들 때의 주제(lbtGbsKey), at } — 주 행(lbtWeekBlob)에 실려 기기끼리 맞춰진다(형식 5).
+   만든 뒤 가제·질문 번호가 바뀌면 「주제가 바뀌었습니다」로 표시하고, 질문을 손으로 고치면 그 표시를 걷는다.
+   길 앱(whyway-play)에 올리기 = POST WAY_APP/api/admin/gbs, X-Admin-Key = 「묵상 앱 연결」 코드의 열쇠(길 앱이 묵상 앱과 같은 열쇠를 쓴다).
+   한 해치를 통째로 보낸다 — 주일마다 주일의 질문·대주제·월 주제·기본 질문·추천 본문·GBS 질문. 길 앱은 그 주의 「GBS 질문」 차례에 이것을 보여 주고,
+   주차 꾸러미(놀이)를 짤 때도 이 질문을 바탕으로 삼는다. LTC 교안 A·B·C 의 「내일 나눌 GBS 질문」도 미리 만든 것이 있으면 그것을 쓴다(ltcwwData). */
+var WAY_APP = 'https://whyway-play.bang710.workers.dev';
+function lbtGbsKey(w){ return (w.title || '') + '|' + (w.ids || []).join(','); }
+function lbtGbsOk(w){ var g = w && w.gbs; return !!(g && Array.isArray(g.q) && g.q.length === 3 && g.q.every(function(x){ return typeof x === 'string' && !!x.trim(); })); }
+function lbtGbsStale(w){ return lbtGbsOk(w) && w.gbs.k !== lbtGbsKey(w); }
+function lbtGbsList(w){ return LTCWW_GBS_CAT.map(function(c, i){ return { cat: c, q: w.gbs.q[i] }; }); }
+function lbtGbsNow(){ var d = new Date(); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes(); }
+function P_LBT_GBS(){
+  var L = P_LTC.split('\n');
+  return ['당신은 영락교회 대학부 GBS 질문 편집자다. GBS 는 주일 예배 뒤에 모이는 소그룹 성경 나눔이다(대학부에서는 소그룹을 「가족」, 이끄는 사람을 「리더」, 함께하는 사람을 「벗님」이라 부른다). 연간 시리즈 「Why에서 Way로 — 질문이 길이 되는 한 해」(요 14:6)의 주일마다, 그날 GBS 에서 나눌 질문 세 개를 미리 만든다. 이 시리즈는 청년들이 교회 안에서 좀처럼 꺼내지 못하던 신앙 질문에 성경으로 답하는 설교다.',
+    '입력(JSON): 주(주마다 ID·주일·대주제·월주제·주일질문·기본질문·방향·추천본문[본문·이야기 여부·이유]).',
+    '출력은 반드시 JSON 하나만: {"주":[{"ID":"<입력 ID 그대로>","마음열기":"…","말씀나눔":"…","삶의적용":"…"}]}',
+    '①마음열기 — 주일질문과 맞닿은 자기 경험을 부담 없이 꺼내게 하는 질문. 신앙의 정답이나 지식을 묻지 않는다. ②말씀나눔 — 추천본문 가운데 하나를 골라(이야기 본문이 있으면 그것부터 살핀다) 그 본문의 장면·인물·말에서 각자 눈에 들어온 것을 묻고, 그것이 주일질문에 무엇을 건네는지 생각하게 한다. 질문 안에 고른 본문의 표기를 입력에 적힌 그대로 한 번 넣는다(예: "요 4:19-26에서 …"). 본문은 하나만 쓴다. ③삶의적용 — 이번 한 주 동안 실제로 해 볼 한 가지를 각자 정해 말하게 하는 질문.',
+    '설교는 아직 쓰이지 않았다. 설교 내용·예화·결론을 지어내지 말고, 「방향」을 정답처럼 옮기지도 않는다. 주일질문과 본문에 기대어, 설교를 들은 뒤에도 그대로 쓸 수 있게 질문을 열어 둔다. GBS 는 주일 당일에 모이므로 질문 속 시점은 「오늘」이다(예: "오늘 예배에서…", "오늘 들은 말씀 가운데…").',
+    '모든 질문은 정답이 하나로 정해진 확인 질문이 아니라, 사람마다 다르게 답해 돌아가며 나눌수록 이야기가 이어지는 열린 질문으로 쓴다.'
+  ].concat(L.slice(5, 7)).concat([
+    '주마다 질문의 꼴을 달리한다 — 첫마디와 끝맺음이 주마다 되풀이되지 않게 한다. 「순원」·「조원」·「조장」·「셀」이라는 말은 쓰지 않는다.',
+    '입력의 모든 주에 빠짐없이 답한다. 모든 문자열에 탭·줄바꿈·화살표 기호 금지.'
+  ]).join('\n') + REPEAT_WORD_RULE;
+}
+/* 주제 ID(tid) 목록의 GBS 질문을 한 번에 만든다(AI 1회). { done, miss: [날짜], noRef } 를 돌려주고, 화면은 부른 쪽(lbtGbsRun)이 다시 그린다 */
+async function aiLbtYearGbs(tids){
+  var P = state.lbt.year.plan, none = { done: 0, miss: [], noRef: 0 }; if (!P) return none;
+  lbtYearRelayout();
+  var want = {}; tids.forEach(function(x){ want[x] = 1; });
+  var ws = [];
+  P.months.forEach(function(mo){
+    var G = lbtG(mo.g) || { g: mo.g, t: '' };
+    mo.weeks.forEach(function(w){
+      if (!w.d || !want[w.tid] || !(w.ids.length || w.title)) return;
+      ws.push({ w: w, row: { 'ID': w.tid, '주일': w.d, '대주제': G.g ? G.t : '', '월주제': mo.theme || '', '주일질문': w.title || '',
+        '기본질문': w.ids.map(function(id){ var q = lbtQ(id); return q ? q.q : id; }), '방향': w.dir || '',
+        '추천본문': (w.refs || []).map(function(x){ return { '본문': x.r, '이야기': !!x.story, '이유': x.why || '' }; }) } });
+    });
+  });
+  if (!ws.length) return none;
+  var out = await callClaude(P_LBT_GBS(), JSON.stringify({ '주': ws.map(function(x){ return x.row; }) }), Math.min(32000, 2500 + ws.length * 1000), aiTick('GBS 질문'));
+  var j;
+  try { j = aiJson(out) || {}; } catch (pe) { throw new Error('응답을 읽지 못했습니다(잘렸을 수 있음)'); }
+  var got = {};
+  (Array.isArray(j['주']) ? j['주'] : []).forEach(function(x){ if (x && x['ID']) got[String(x['ID'])] = x; });
+  var at = lbtGbsNow(), done = 0, miss = [], noRef = 0;
+  ws.forEach(function(x){
+    var g = got[x.w.tid], q = ['마음열기', '말씀나눔', '삶의적용'].map(function(k){ return ltcwwClean(String((g && g[k]) || '')); });
+    if (q.some(function(v){ return !v; })) { miss.push(lbtMd(x.w.d)); return; }
+    if ((x.w.refs || []).length && !x.w.refs.some(function(r){ return q[1].indexOf(r.r) >= 0; })) noRef++;
+    x.w.gbs = { q: q, k: lbtGbsKey(x.w), at: at }; done++;
+  });
+  lbtSaveNow();
+  return { done: done, miss: miss, noRef: noRef };
+}
+/* 여러 주를 열 주씩 묶어 차례로 만든다 — 한 묶음이 실패해도 앞 묶음은 남고, 다시 누르면 남은 주만 이어서 만들 수 있다.
+   화면은 다 끝난 뒤 한 번만 다시 그린다(작업 중에 그리면 「만드는 중」 단추가 새 단추로 바뀌어 두 번 눌린다). */
+var _lbtGbsBusy = false;
+async function lbtGbsRun(tids){
+  if (_lbtGbsBusy || !tids.length) return;
+  if (!aiKey()) { toast('설정 탭에 Claude API 키를 먼저 입력해 주세요.'); return; }
+  _lbtGbsBusy = true;
+  var done = 0, miss = [], noRef = 0, err = '', N = Math.ceil(tids.length / 10);
+  try {
+    for (var i = 0; i < tids.length; i += 10) {
+      toast('GBS 질문을 만듭니다 — ' + (N > 1 ? (i / 10 + 1) + '/' + N + ' 묶음 · 묶음마다 ' : '') + '1분 안팎');
+      try { var r = await aiLbtYearGbs(tids.slice(i, i + 10)); done += r.done; miss = miss.concat(r.miss); noRef += r.noRef; }
+      catch (e) { err = e.message; break; }
+    }
+  } finally { _lbtGbsBusy = false; }
+  renderLbtPane(); renderSyncState();
+  var n = [];
+  if (miss.length) n.push('응답에 빠진 주: ' + miss.join(', '));
+  if (noRef) n.push(noRef + '주는 말씀 나눔에 추천 본문 표기가 없습니다 — 확인해 주세요');
+  if (err) n.push('중간에 멈췄습니다(' + err + ') — 다시 누르면 남은 주만 이어서 만들 수 있습니다');
+  toast('GBS 질문 ' + done + '주 완료' + (n.length ? ' — ' + n.join(' · ') : '') + (done && !err && tids.length > 1 ? ' — [길 앱에 올리기]로 보내세요.' : ''));
+}
+/* 주 카드의 GBS 질문 — 펼치면 세 질문을 손으로 고칠 수 있다 */
+function lbtGbsHtml(w){
+  if (!lbtGbsOk(w)) return '';
+  var tid = esc(w.tid);
+  return '<details class="lbtYGbs" data-t="' + tid + '"' + (w.gopen ? ' open' : '') + '><summary>GBS 질문' + (w.gbs.at ? ' · ' + esc(w.gbs.at) : '') +
+    (lbtGbsStale(w) ? '<span class="warn">주제가 바뀌었습니다 — 다시 만들거나 고쳐 주세요</span>' : '') + '</summary>' +
+    LTCWW_GBS_CAT.map(function(c, i){ return '<label>' + c + '</label><textarea class="lbtYGbsQ" rows="3" data-t="' + tid + '" data-i="' + i + '">' + esc(w.gbs.q[i]) + '</textarea>'; }).join('') +
+    '<div class="toolrow"><button class="btn sub lbtYGbsOne" type="button" data-t="' + tid + '"><svg class=ico aria-hidden=true><use href=#i-refresh></use></svg> 이 주만 다시 만들기</button></div></details>';
+}
+/* 길 앱에 보낼 한 해치 — 날짜가 있는 주 모두(GBS 질문이 아직 없는 주는 gbs 가 빈 배열) */
+function lbtGbsPayload(){
+  var Y = state.lbt.year, weeks = [];
+  ((Y.plan && Y.plan.months) || []).forEach(function(mo){
+    var G = lbtG(mo.g) || { t: '' };
+    mo.weeks.forEach(function(w){
+      if (!w.d) return;
+      weeks.push({ sun: w.d, title: w.title || '', group: G.t || '', theme: mo.theme || '',
+        qs: (w.ids || []).map(function(id){ var q = lbtQ(id); return q ? q.q : ''; }).filter(Boolean),
+        refs: (w.refs || []).map(function(x){ return x.r; }), gbs: lbtGbsOk(w) ? lbtGbsList(w) : [] });
+    });
+  });
+  return { series: LBT_SERIES, yr: +Y.yr, weeks: weeks };
+}
+function lbtGbsUpNote(){
+  var up = state.lbt.year.gbsUp;
+  if (!up) return ' · 길 앱에 아직 올리지 않음';
+  return up.sig === _lbtSig(lbtGbsPayload().weeks) ? ' · 길 앱에 올림 ' + esc(up.at) : ' · <span style="color:var(--accent2);font-weight:700">길 앱에 올린 뒤 바뀜</span>';
+}
+async function lbtGbsToApp(){
+  var Y = state.lbt.year; if (!Y.plan) return;
+  var C = devoAppConn(); if (!C) { toast('설정 → 묵상 앱 연결에 연결 코드를 넣어 주세요 — 길 앱도 같은 관리자 열쇠를 씁니다.'); return; }
+  lbtYearRelayout();
+  var body = lbtGbsPayload(), none = 0, stale = 0;
+  Y.plan.months.forEach(function(mo){ mo.weeks.forEach(function(w){ if (!w.d) return; if (!lbtGbsOk(w)) none++; else if (lbtGbsStale(w)) stale++; }); });
+  if (!body.weeks.length || none === body.weeks.length) { toast('먼저 [GBS 질문 만들기]로 질문을 만들어 주세요.'); return; }
+  var warn = [];
+  if (none) warn.push('GBS 질문이 없는 주 ' + none + '개');
+  if (stale) warn.push('주제가 바뀐 뒤 질문을 다시 만들지 않은 주 ' + stale + '개');
+  if (warn.length && !await uiConfirm(warn.join('\n') + '\n\n그대로 올릴까요? (나중에 채워 다시 올려도 됩니다)', { okText: '올리기' })) return;
+  var ctl = new AbortController(), tm = setTimeout(function(){ ctl.abort(); }, 30000), res, j = {};
+  try {
+    res = await fetch(WAY_APP + '/api/admin/gbs', { method: 'POST', headers: { 'content-type': 'application/json', 'x-admin-key': C.k }, body: JSON.stringify(body), signal: ctl.signal });
+    try { j = await res.json(); } catch (e2) {}
+  } catch (e) {
+    throw new Error(e && e.name === 'AbortError' ? '길 앱 응답이 없습니다(30초)' : '길 앱에 연결하지 못했습니다 — 인터넷을 확인해 주세요');
+  } finally { clearTimeout(tm); }
+  if (!res.ok || !j.ok) {
+    if (res.status === 403) throw new Error('관리자 열쇠가 맞지 않습니다 — 길 앱에 묵상 앱과 같은 관리자 열쇠가 들어 있는지 확인해 주세요');
+    throw new Error((j && j.error) || ('HTTP ' + res.status));
+  }
+  Y.gbsUp = { at: lbtGbsNow(), sig: _lbtSig(body.weeks) }; lbtSaveNow(); renderLbtPane();
+  toast(Y.yr + '년 ' + j.weeks + '주(GBS 질문 ' + j.withGbs + '주)를 길 앱에 올렸습니다.');
 }
 /* ── v757 LTC 교안 네 유형 (Why에서 Way로 · 2026-11-12 목사님 요청) ──────────────────────────────
    주일 앞 토요일 LTC 의 마을별 모임(경건회가 끝난 뒤, 마을 담당 교역자가 인도)에서 쓰는 교안. 모임 45분.
@@ -29135,7 +29296,8 @@ async function ltcwwData(tid, t, ask){
     try { await idbSet(key, j); } catch (e) {}
     renderSyncState();
   }
-  return { x: x, doc: ltcwwBuild(t, j.o, x) };
+  var o2 = (lbtGbsOk(x.w) && !lbtGbsStale(x.w)) ? Object.assign({}, j.o, { gbs: lbtGbsList(x.w) }) : j.o;   /* v783 미리 만든 GBS 질문이 있으면 그것으로 */
+  return { x: x, doc: ltcwwBuild(t, o2, x) };
 }
 async function aiLtcWW(tid, t){
   var r = await ltcwwData(tid, t, true); if (!r) return;
@@ -29208,6 +29370,13 @@ function ltcwwMenuHtml(w, mo){
 }
 $('#lbtPane').addEventListener('change', function(e){
   var t = e.target, Y = state.lbt.year;
+  if (t.classList.contains('lbtYGbsQ')) {   /* v783 GBS 질문을 손으로 고침 — 「주제가 바뀌었습니다」 표시도 걷는다 */
+    var hgq = lbtYWeek(t.dataset.t); if (!hgq || !lbtGbsOk(hgq.w)) return;
+    var gv = String(t.value || '').replace(/\s+/g, ' ').trim();
+    if (!gv) { t.value = hgq.w.gbs.q[+t.dataset.i]; toast('질문을 비울 수는 없습니다.'); return; }
+    hgq.w.gbs.q[+t.dataset.i] = gv; hgq.w.gbs.k = lbtGbsKey(hgq.w); lbtSaveSoon(); lbtRenderSafe();
+    return;
+  }
   if (t.classList.contains('lbtYChk')) { var h = lbtYWeek(t.dataset.t); if (h) { h.w.sel = t.checked; lbtSaveSoon(); renderLbtPane(); } return; }
   if (t.classList.contains('lbtYG')) {
     var mo = (Y.plan.months || [])[+t.dataset.mi];
@@ -29253,6 +29422,7 @@ $('#lbtPane').addEventListener('toggle', function(e){
     if (was === t.open) return;
     (Yd.devoOpen = Yd.devoOpen || {})[t.dataset.mk] = t.open; lbtSaveSoon(); renderLbtPane(); return;
   }
+  if (t.classList && t.classList.contains('lbtYGbs')) { var hg = lbtYWeek(t.dataset.t); if (hg) { hg.w.gopen = t.open; lbtSaveSoon(); } return; }   /* v783 */
   if (!t.classList || !t.classList.contains('lbtYOpts')) return;
   var h = lbtYWeek(t.dataset.t); if (h) { h.w.open = t.open; lbtSaveSoon(); }
 }, true);
@@ -39636,7 +39806,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v782';
+var APP_VER = 'v783';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
