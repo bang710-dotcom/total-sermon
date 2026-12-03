@@ -25741,6 +25741,8 @@ async function aiLtcData(meta){
   if (!Array.isArray(j.gbs) || !j.gbs.length) throw new Error('교재 형식 오류: GBS 질문이 비어 있음 — 다시 시도');
   if (j.gbs.length > 3) j.gbs = j.gbs.slice(0, 3);   /* 3개 초과면 앞 3개만 — 빡빡한 ===3 검증 완화 */
   if (!Array.isArray(j.notices)) j.notices = [];
+  var pgw = lbtGbsForSermon(meta);   /* v784 연간 계획에서 미리 만든 GBS 질문이 있으면 그것으로 — 길 앱·LTC 교안 A·B·C 와 같은 질문 */
+  if (pgw) { j.gbs = lbtGbsList(pgw).map(function(x){ return { category: x.cat, text: x.q }; }); lbtGbsRefCheck(pgw, meta); }
   _ltcJson[key] = j;
   if (meta['ID']) setSermonFileMap(meta['ID'], 'ltcData', j);   /* 세션 끊겨도 리더스앱이 같은 데이터 재사용(페어 유지) */
   return j;
@@ -28943,12 +28945,34 @@ function lbtYearPaneClick(e){
    만든 뒤 가제·질문 번호가 바뀌면 「주제가 바뀌었습니다」로 표시하고, 질문을 손으로 고치면 그 표시를 걷는다.
    길 앱(whyway-play)에 올리기 = POST WAY_APP/api/admin/gbs, X-Admin-Key = 「묵상 앱 연결」 코드의 열쇠(길 앱이 묵상 앱과 같은 열쇠를 쓴다).
    한 해치를 통째로 보낸다 — 주일마다 주일의 질문·대주제·월 주제·기본 질문·추천 본문·GBS 질문. 길 앱은 그 주의 「GBS 질문」 차례에 이것을 보여 주고,
-   주차 꾸러미(놀이)를 짤 때도 이 질문을 바탕으로 삼는다. LTC 교안 A·B·C 의 「내일 나눌 GBS 질문」도 미리 만든 것이 있으면 그것을 쓴다(ltcwwData). */
+   주차 꾸러미(놀이)를 짤 때도 이 질문을 바탕으로 삼는다. LTC 교안 A·B·C 의 「내일 나눌 GBS 질문」도 미리 만든 것이 있으면 그것을 쓴다(ltcwwData).
+   v784: M 원고형(설교 원고로 만드는 LTC 교재 · aiLtcData)도 같다 — 그 주일의 「Why에서 Way로」 설교면 AI 가 원고로 쓴 GBS 질문 대신 미리 만든 것을 싣고,
+   리더스앱 올리기·주보 공유도 그 자료(ltcData)를 쓰므로 함께 따라간다. 설교 본문이 질문이 짚은 본문과 다르면 알림 창(lbtGbsRefCheck). */
 var WAY_APP = 'https://whyway-play.bang710.workers.dev';
 function lbtGbsKey(w){ return (w.title || '') + '|' + (w.ids || []).join(','); }
 function lbtGbsOk(w){ var g = w && w.gbs; return !!(g && Array.isArray(g.q) && g.q.length === 3 && g.q.every(function(x){ return typeof x === 'string' && !!x.trim(); })); }
 function lbtGbsStale(w){ return lbtGbsOk(w) && w.gbs.k !== lbtGbsKey(w); }
 function lbtGbsList(w){ return LTCWW_GBS_CAT.map(function(c, i){ return { cat: c, q: w.gbs.q[i] }; }); }
+/* v784 설교(시트 행) → 연간 계획에서 그 주일의 미리 만든 GBS 질문. 「Why에서 Way로」 설교이고(ltcwwSermon 과 같은 기준), 질문이 있고, 주제가 그대로일 때만 */
+function lbtGbsForSermon(meta){
+  var P = state.lbt && state.lbt.year && state.lbt.year.plan; if (!P || !meta) return null;
+  if (!(meta['시리즈'] === LBT_SERIES || LBT_TAG_RE.test(String(meta['비고'] || '')))) return null;
+  var d = String(meta['날짜'] || '').slice(0, 10), hit = null;
+  P.months.forEach(function(mo){ mo.weeks.forEach(function(w){ if (d && w.d === d) hit = w; }); });
+  return hit && lbtGbsOk(hit) && !lbtGbsStale(hit) ? hit : null;
+}
+/* 미리 만든 말씀 나눔 질문이 짚은 추천 본문이 그 주일 설교 본문과 다른 책·장이면 알린다. 질문은 그대로 싣는다 — 고칠 곳은 연간 계획의 그 주 GBS 질문 */
+async function lbtGbsRefCheck(w, meta){
+  try {
+    var used = (w.refs || []).filter(function(r){ return w.gbs.q[1].indexOf(r.r) >= 0; })[0];
+    var a = used && parseRange(used.r), b = parseRange(String(meta['본문'] || '').trim());
+    if (!a || !b) return;
+    var idx = await bibleIndex(), n = function(r){ var k = idx.filter(function(x){ return x.ko === r.book || x.abbr === r.book; })[0]; return k ? k.n : null; };
+    var na = n(a), nb = n(b);
+    if (na == null || nb == null || (na === nb && a.c1 <= b.c2 && b.c1 <= a.c2)) return;
+    uiConfirm('연간 계획에서 미리 만든 GBS 질문을 교재에 실었습니다.\n\n말씀 나눔 질문이 짚은 본문(' + used.r + ')이 이 설교 본문(' + meta['본문'] + ')과 다릅니다.\n연간 계획에서 그 주 GBS 질문을 고친 뒤 교재를 다시 만들고, [길 앱에 올리기]도 다시 눌러 주세요.', { okText: '확인' });
+  } catch (e) {}
+}
 function lbtGbsNow(){ var d = new Date(); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes(); }
 function P_LBT_GBS(){
   var L = P_LTC.split('\n');
@@ -39806,7 +39830,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v783';
+var APP_VER = 'v784';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
