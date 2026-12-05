@@ -1,5 +1,5 @@
 /* 토탈 설교 앱 — 오프라인 셸 캐시 */
-var CACHE = 'tsa-v784';         /* 앱 셸 — 버전마다 교체(index.html 등) */
+var CACHE = 'tsa-v785';         /* 앱 셸 — 버전마다 교체(index.html 등) */
 var CONTENT = 'tsa-content-v1';   /* 대용량 콘텐츠 — 버전 업에도 유지(매번 재다운로드 방지) */
 var ASSETS = ['./index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 /* ill-index(색인)·ill-story(전문 샤드, 해시 파일명=불변)도 콘텐츠 캐시 — v444 */
@@ -43,7 +43,7 @@ self.addEventListener('fetch', function (e) {
 
   /* 앱 진입(index.html)은 네트워크 우선 → 새 버전이 첫 실행에 바로 적용.
      오프라인일 때만 캐시 사용 */
-  if (isAppEntry && (e.request.mode === 'navigate' || /index\.html$/.test(url.pathname) || url.pathname.slice(-1) === '/')) {
+  if (isAppEntry) {
     e.respondWith(
       fetch(e.request).then(function (res) {
         if (res.ok) {
