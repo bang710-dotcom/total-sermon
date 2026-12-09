@@ -28627,7 +28627,8 @@ async function lbtPrepMd(hit, withGbs){
   var gRef = withGbs ? (w.refs || []).filter(function(r){ return w.gbs.q[1].indexOf(r.r) >= 0; })[0] : null, same = [], other = [];
   if (gRef) for (var i = 0; i < opts.length; i++) ((await lbtPrepSameRef(gRef.r, opts[i]['본문'])) ? same : other).push(i + 1);
   L.push('## 자료 사용 안내', '',
-    '- 아래 선택지 ' + opts.length + '개는 같은 주일 질문에 대해 본문과 변증 방식을 달리한 개요 초안입니다. 하나를 골라 쓰셔도 되고, 대지·예시를 섞어 쓰셔도 됩니다.',
+    opts.length > 1 ? '- 아래 선택지 ' + opts.length + '개는 같은 주일 질문에 대해 본문과 변증 방식을 달리한 개요 초안입니다. 하나를 골라 쓰셔도 되고, 대지·예시를 섞어 쓰셔도 됩니다.'
+      : '- 아래 선택지는 주일 질문에 대한 개요 초안입니다. 그대로 쓰셔도 되고, 대지·예시만 가져다 쓰셔도 됩니다.',
     '- 각 대지는 근거(본문 주해) → 반론(청년들이 실제로 품는 의심) → 응답 → 예시 → 적용 순서입니다.');
   if (withGbs) L.push('- GBS 질문은 예배 뒤 소그룹에서 그대로 쓰이고, 길 앱과 LTC 교안에도 같은 질문이 실립니다.' +
     (!gRef ? '' : same.length
