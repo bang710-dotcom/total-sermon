@@ -24688,10 +24688,10 @@ function screenNoteKo(){
   if (vig) why.push('생성 후 앱이 가장자리를 어둡게 덮으므로');
   if (vig) note += ' ' + why.join(' ') + ', 주제와 가장 밝은 빛은 화면 가운데(가로·세로 각각 중앙 절반 이내)에 두어야 잘리거나 묻히지 않습니다. 비네팅이 강해 가로 70% 지점이면 이미 밝기가 절반 아래로 떨어집니다.';
   else if (m === 'both') note += ' 사이드가 가운데를 잘라 쓰므로, 주제와 가장 밝은 빛은 가운데 16:9 영역 안에 두어야 잘리지 않습니다.';
-  if (band) note += ' 상단 띠는 그림 높이의 ' + (m === 'side' ? '1/3' : '절반쯤') + '만 가로로 잘라 씁니다(자를 높이는 앱이 그림마다 인물 머리·주제를 보고 정함) — 인물의 머리와 윗몸이 그 띠 하나에 함께 들어오는 구도여야 합니다.';
+  if (band) note += ' 상단 띠는 본당용 그림을 잘라 쓰지 않고, 같은 장면을 띠 비율(16:3, 1920×360)로 한 장 더 그립니다 — 장면이 가로로 펼쳐지고 인물은 머리부터 허리까지 띠 높이 안에 온전히 들어오는 구도. 본문 컷의 띠는 그 띠 그림에서 파생합니다.';
   return note;
 }
-function screenTail(){
+function screenTail(band){   /* v789 band = 1부 상단 띠 그림(16:3)을 따로 그릴 때 */
   var m = (typeof imgScreens === 'function') ? imgScreens() : 'both';
   var vig = (typeof imgVignette === 'function') && imgVignette();
   /* 비네팅을 켜면 앱이 나중에 가장자리를 죽인다(타원 x13~87%·y10~95%, 폭 7.5% 페더).
@@ -24699,6 +24699,10 @@ function screenTail(){
      끈 경우에는 반대로 "비네트를 그리지 말라"고 못 박는다. */
   var fill = 'The scene fills the whole frame edge to edge, with no black bars and no letterboxing.'
     + (vig ? '' : ' Do not paint any vignette or darkened border.');
+  /* v789 상단 띠는 같은 장면을 띠 비율로 따로 그린다(잘라 쓰면 뜻이 전해지지 않는다 — 목사님) */
+  if (band) return fill
+    + ' Very wide panoramic banner, aspect ratio 16:3 (about 5.3:1, 1920x360): spread the scene horizontally across the full width, and keep every main figure whole inside the short frame height — the entire head with clear space above it, down to at least the waist — choosing a wider, more distant view rather than letting the top or bottom edge cut through anyone.'
+    + (vig ? ' Keep the main subject and the brightest light within the central half of the width, because the outer edges of the frame are darkened afterwards.' : '');
   var crop = (m === 'both')
     ? 'a centre-cropped 16:9 version of this same image is also used'
     : '';
@@ -24718,13 +24722,9 @@ function screenTail(){
   var ar = (m === 'side')
     ? ' Widescreen 16:9.'
     : ' Ultra-wide cinemascope framing, aspect ratio about 2.57:1 (4160x1620).';
-  /* v780 상단 띠 — 같은 그림에서 가로로 긴 띠(16:3)만 따로 쓰인다. 초광각 원본이면 높이의 약 48%, 16:9 원본이면 33%.
-     v782: 「세로 가운데에 두라」는 모델이 따르지 않아 머리가 잘렸다 → 자를 높이는 앱이 그림을 보고 정하고(bandPrep),
-     여기서는 머리와 윗몸이 띠 하나에 함께 들어오는 구도만 부탁한다. */
-  var strip = ((typeof imgTopBand === 'function') && imgTopBand())
-    ? ' A short, very wide horizontal strip (about ' + (m === 'side' ? 'a third' : '45%') + ' of the frame height) is also cut from this image and shown on its own, so compose it so that each main figure\'s whole head and upper body fit together inside one such strip — no head touching the top edge, no figure so tall that head and hands cannot share the strip.'
-    : '';
-  return fill + safe + strip + ar;
+  /* v780·v782 에는 여기서 「띠로 잘려도 머리와 윗몸이 함께 들어오게」를 덧붙였다 — v789 부터 띠는 따로 그리므로(screenTail(true))
+     본당용 그림은 띠를 생각하지 않고 제 구도대로 그린다. */
+  return fill + safe + ar;
 }
 /* ★ 이미지 생성 안전 제약 — ★긍정형으로만 표현(부정문 금지).
    이유: Flux는 부정문("no corpses/no water")을 무시하거나 오히려 그 단어에 반응해 역효과를 내고,
@@ -24741,33 +24741,33 @@ function styleCueEn(styleKo){
    Flux: 주어(장면)를 맨 앞에 두고 간결하게(앞 토큰 가중), 부정문 최소화 — 화풍 키워드 중심.
    Gemini(nano-banana): 자연어로 더 풍부하게, 지시·사실주의 묘사를 충분히. (둘 다 자연어 산문 선호)
    Krea 2 Turbo: 디퓨전 계열이라 Flux와 같은 원칙(장면 우선·긍정형·화풍 키워드) — Flux 경로를 공유한다. */
-function buildBgPrompt(c, engine){
+function buildBgPrompt(c, engine, band){   /* v789 band = 상단 띠 그림(16:3) */
   var en = String((c && c.en) || '').trim();
   var sc = styleCueEn(c && c.style);
   if (engine === 'gemini') {
-    return [ en, 'Render this as a ' + sc + '.', 'Cinematic painterly background with dramatic chiaroscuro lighting and rich atmosphere; keep faces out of view and include no lettering.', IMG_SAFETY, screenTail() ].filter(Boolean).join(' ');
+    return [ en, 'Render this as a ' + sc + '.', 'Cinematic painterly background with dramatic chiaroscuro lighting and rich atmosphere; keep faces out of view and include no lettering.', IMG_SAFETY, screenTail(band) ].filter(Boolean).join(' ');
   }
   /* flux */
-  return [ en, sc + ', cinematic painterly, dramatic chiaroscuro, faceless figures, no lettering.', IMG_SAFETY, screenTail() ].filter(Boolean).join(' ');
+  return [ en, sc + ', cinematic painterly, dramatic chiaroscuro, faceless figures, no lettering.', IMG_SAFETY, screenTail(band) ].filter(Boolean).join(' ');
 }
 /* 생성 실패(콘텐츠 필터 등) 시 단계적으로 더 안전·추상적인 폴백 프롬프트 — 번호 누락 방지용 */
-function safeFallbackPrompts(c){
+function safeFallbackPrompts(c, band){
   var sc = styleCueEn(c && c.style);
   return [
-    'Abstract symbolic cinematic background, soft directional light and deep shadow, ' + sc + ', a quiet reverent mood, no human figures, no lettering. ' + screenTail(),
-    'A single soft warm glow at the center of a vast deep black space, calm minimal cinematic atmosphere, no human figures, no lettering. ' + screenTail()
+    'Abstract symbolic cinematic background, soft directional light and deep shadow, ' + sc + ', a quiet reverent mood, no human figures, no lettering. ' + screenTail(band),
+    'A single soft warm glow at the center of a vast deep black space, calm minimal cinematic atmosphere, no human figures, no lettering. ' + screenTail(band)
   ];
 }
 /* ★ 표지(#1) 전용 프롬프트: 주제 상징 요소를 가장자리·주변부에 배치하고
    중앙은 설교 제목·본문 텍스트가 들어갈 어둡고 고요한 여백으로 비운 구도. */
 var COVER_SPACE = 'Composition rule: keep a large, calm, uncluttered, darker empty area at the exact center of the frame as clear negative space reserved for a title; place all symbolic elements, light sources and detail around the periphery and corners of the frame; nothing bright or detailed in the central zone; no lettering anywhere.';
-function buildCoverPrompt(c, engine){
+function buildCoverPrompt(c, engine, band){
   var en = String((c && c.en) || '').trim();
   var sc = styleCueEn(c && c.style);
   if (engine === 'gemini') {
-    return [ en, 'Render this as a ' + sc + '.', COVER_SPACE, 'Cinematic painterly background with dramatic chiaroscuro lighting and rich atmosphere; keep faces out of view and include no lettering.', IMG_SAFETY, screenTail() ].filter(Boolean).join(' ');
+    return [ en, 'Render this as a ' + sc + '.', COVER_SPACE, 'Cinematic painterly background with dramatic chiaroscuro lighting and rich atmosphere; keep faces out of view and include no lettering.', IMG_SAFETY, screenTail(band) ].filter(Boolean).join(' ');
   }
-  return [ en, sc + ', cinematic painterly, dramatic chiaroscuro, faceless figures, no lettering.', COVER_SPACE, IMG_SAFETY, screenTail() ].filter(Boolean).join(' ');
+  return [ en, sc + ', cinematic painterly, dramatic chiaroscuro, faceless figures, no lettering.', COVER_SPACE, IMG_SAFETY, screenTail(band) ].filter(Boolean).join(' ');
 }
 var P_IMGDATA = [
   '너는 영락교회 대학부 설교의 "설교 이미지 자료(컷별 LED 배경 프롬프트)"를 만든다. 입력(설교 원고+메타)을 받아 컷 목록을 JSON으로만 출력한다. 설명·코드펜스 금지.',
@@ -36511,14 +36511,44 @@ function imgScreenTargets(){
 /* ── 1부 예배용 상단 띠 (v780) ────────────────────────────────────────────────
    1부 예배 공간은 프로젝터가 설교자 뒤 스크린에 비쳐, 설교자와 겹치는 아래 2/3 는 검게 두고
    위 1/3 만 쓴다. 파일은 1920×1080 인데 그림은 위 360(band)에만 있고 아래는 검정이다.
-   그림은 따로 생성하지 않는다 — 같은 배경의 세로 가운데 띠(16:3)를 잘라 쓴다(fitScreen).
+   v780~v788 은 같은 배경의 가로 띠(16:3)를 잘라 썼다. v789(2026-12-09 목사님 「잘린 이미지가 뜻을 제대로 전하지 못한다」)부터는
+   표지·일반 컷마다 같은 장면을 띠 비율로 한 장 더 그린다(bandGen → bg._band). 본문 컷은 그 띠 그림에서 파생한다.
+   띠 그림을 못 그렸을 때만(bg._band === null) 예전처럼 본당 그림을 잘라 쓴다.
    제목·성구 글자는 띠(1920×360) 안에 다시 앉힌다: 글자 크기는 사이드 화면(1080 기준)에서 시작해
    띠 높이에 들어올 때까지 줄인다(drawScriptureText·drawCoverText 의 k = h/band). */
 var SCR_TOP = { w: 1920, h: 1080, band: 360, ar: '16:9', ext: '.png', type: 'image/png', q: undefined, label: '1부 상단 띠 1920×1080(위 360만 그림)' };
 var TOP_DIR = 'top-1920x1080/';
+/* v789 띠 그림을 요청할 비율 — Flux·Krea 는 이 비율 그대로(워커가 32 배수 크기로, Flux 2912×544), Nano Banana 는 가까운 21:9 로 와서 조금 잘린다 */
+var BAND_AR = '16:3';
 function imgTopBand(){ return !!(state.settings && state.settings.imgTopBand); }
-/* 배경을 화면 규격에 잘라 맞춘다 — 띠 규격이면 띠 크기(1920×360)로 */
-function fitScreen(bg, s){ return fitCanvasCover(bg, s.w, s.band || s.h, (s.band && bg && bg._bandAy != null) ? bg._bandAy : undefined); }
+/* 배경을 화면 규격에 잘라 맞춘다 — 띠 규격이면 띠 크기(1920×360)로, 따로 그린 띠 그림(v789 bg._band)이 있으면 그것으로 */
+function fitScreen(bg, s){
+  if (s.band && bg && bg._band) bg = bg._band;
+  return fitCanvasCover(bg, s.w, s.band || s.h, (s.band && bg && bg._bandAy != null) ? bg._bandAy : undefined);
+}
+/* v789 본당 그림 bg 와 같은 장면을 띠 비율로 따로 그려 bg._band 에 둔다(그림 하나에 한 번). 엔진·모델은 bg 를 그린 것(genTag).
+   못 그리면 null — fitScreen 이 본당 그림을 잘라 쓴다. 상단 띠를 만들지 않으면 아무것도 하지 않는다 */
+async function bandGen(bg, cut){
+  if (!bg || !cut || bg._band !== undefined || !imgTopBand()) return;
+  var g = bg._gen || {}, got = null;
+  try { got = (cut.n === 1 || cut.type === '표지') ? await genCoverWithRetry(cut, g.engine, g.model, true) : await genBgWithRetry(cut, g.engine, g.model, true); }
+  catch (e) { if ((e && e.message) === '__ABORT__') throw e; }
+  bg._band = (got && got.canvas) || null;
+  if (!bg._band) try { console.warn('[상단 띠] #' + cut.n + ' 띠 그림을 따로 그리지 못해 본당 그림을 잘라 씁니다 —', _imgLastErr); } catch (e2) {}
+}
+/* v789 zip 의 상단 띠 판(top-1920x1080/NN.png) 위 360 을 그 번호 그림의 띠 원본으로 붙인다 — 본문 컷을 zip 에서 다시 파생할 때.
+   띠 판이 없으면(띠를 끈 채 만든 zip) null → 예전처럼 본당 그림을 잘라 쓴다 */
+async function zipBandAttach(zip, n, cv){
+  if (!cv || !imgTopBand()) return cv;
+  var f = zip.file(TOP_DIR + ('0' + n).slice(-2) + SCR_TOP.ext), band = null;
+  if (f) try {
+    var full = await pngToCanvas(await f.async('blob'));
+    band = document.createElement('canvas'); band.width = SCR_TOP.w; band.height = SCR_TOP.band;
+    band.getContext('2d').drawImage(full, 0, 0, full.width, Math.round(full.height * SCR_TOP.band / SCR_TOP.h), 0, 0, SCR_TOP.w, SCR_TOP.band);
+  } catch (e) { band = null; }
+  cv._band = band;
+  return cv;
+}
 /* ── v782 상단 띠 자리 잡기 (2026-12-02 목사님 제보 「인물의 머리가 잘려 나온다」) ──
    띠는 그림 높이의 1/3~절반만 쓴다(초광각 원본 48%·16:9 원본 33%). 세로 가운데를 자르면 서 있는 인물은 머리가 잘린다 —
    프롬프트로 「주제를 세로 가운데에」라고 시켜도 모델이 따르지 않았다. 그래서 만든 그림을 작게 줄여 AI 에게 보여 주고
@@ -36587,7 +36617,9 @@ async function bandAiAsk(cv){
 }
 /* 배경 캔버스에 띠 자리를 적어 둔다(한 캔버스에 한 번). 상단 띠를 만들지 않으면 아무것도 하지 않는다 */
 async function bandPrep(bg){
+  if (bg && bg._band) bg = bg._band;   /* v789 따로 그린 띠 그림 — 비율이 맞으면 아래에서 AI 없이 끝난다 */
   if (!bg || bg._bandAy != null || !imgTopBand()) return;
+  if (bandWinFrac(bg) > 0.97) { bg._bandAy = 0.5; bg._bandAi = false; return; }   /* v789 이미 띠 비율 — 자를 것이 없다 */
   var ay = null;
   try { if (!window._cascAbort) ay = bandAyFrom(await bandAiAsk(bg), bandWinFrac(bg)); } catch (e) {}
   bg._bandAy = (ay == null) ? BAND_AY_FALLBACK : ay;
@@ -36641,32 +36673,34 @@ function imgNoteErr(where, k, e){
   try { console.warn('[이미지 생성] ' + where + ' 시도 ' + (k + 1) + ' 실패 —', msg); } catch (x) {}
   if (_stageTick) stageRender(); else setGenStage(where + ' 재시도 ' + (k + 2) + '차 — 직전 실패: ' + msg.slice(0, 60));
 }
-async function genBgWithRetry(c, engine, model){   /* v769 model = 낱장 재생성 창에서 이번만 고른 모델(없으면 설정) */
+async function genBgWithRetry(c, engine, model, band){   /* v769 model = 낱장 재생성 창에서 이번만 고른 모델(없으면 설정) · v789 band = 상단 띠 그림(16:3) */
   var rt = engineRoute('background', engine, model);
-  var prompts = [ buildBgPrompt(c, engine) ].concat(safeFallbackPrompts(c));
+  var prompts = [ buildBgPrompt(c, engine, band) ].concat(safeFallbackPrompts(c, band));
   for (var k = 0; k < prompts.length; k++){
     if (window._cascAbort) throw new Error('__ABORT__');
     try {
-      var r = await genSermonImage({ jobType: 'background', prompt: prompts[k], aspectRatio: imgGenAR(), provider: rt.provider, model: rt.model });
-      if (r && r.b64) return { canvas: processGeneral(await loadImgEl(r.src)), fallback: k > 0 };
-    } catch (e) { imgNoteErr('#' + c.n + ' 배경', k, e); }   /* 다음(더 안전한) 폴백 프롬프트로 — 원인은 남긴다 */
+      var r = await genSermonImage({ jobType: 'background', prompt: prompts[k], aspectRatio: band ? BAND_AR : imgGenAR(), provider: rt.provider, model: rt.model });
+      if (r && r.b64) return { canvas: genTag(processGeneral(await loadImgEl(r.src)), engine, model), fallback: k > 0 };
+    } catch (e) { imgNoteErr('#' + c.n + (band ? ' 상단 띠' : ' 배경'), k, e); }   /* 다음(더 안전한) 폴백 프롬프트로 — 원인은 남긴다 */
   }
   return null;
 }
+/* v789 만든 그림에 엔진·모델을 적어 둔다 — 상단 띠 그림(bandGen)을 같은 엔진·모델로 그리게 */
+function genTag(cv, engine, model){ cv._gen = { engine: engine || imgEngine(), model: model || '' }; return cv; }
 /* 표지(#1) 배경 생성: 일반 컷과 같은 모델(background 라우팅)로 중앙 여백 구도,
    실패 시 안전 폴백(중앙 여백 규칙 유지). 텍스트 합성은 composeCoverBlob에서.
    ★v557: 예전에는 표지만 background-hero(Flux=max)로 뽑았는데, 표지는 설교 시작에 잠깐만
      띄우는 화면이라 그만한 품질·비용·시간이 필요 없다. 게다가 초광각으로 화소가 커지면서
      그 느린 모델이 폴링 예산을 넘겨 #01에서 생성이 멈추는 원인이 됐다. 이제 일반 컷과 같다. */
-async function genCoverWithRetry(c, engine, model){   /* v769 model — genBgWithRetry 와 같음 */
+async function genCoverWithRetry(c, engine, model, band){   /* v769 model · v789 band — genBgWithRetry 와 같음 */
   var rt = engineRoute('background', engine, model);
-  var prompts = [ buildCoverPrompt(c, engine) ].concat(safeFallbackPrompts(c).map(function(p){ return COVER_SPACE + ' ' + p; }));
+  var prompts = [ buildCoverPrompt(c, engine, band) ].concat(safeFallbackPrompts(c, band).map(function(p){ return COVER_SPACE + ' ' + p; }));
   for (var k = 0; k < prompts.length; k++){
     if (window._cascAbort) throw new Error('__ABORT__');
     try {
-      var r = await genSermonImage({ jobType: 'background', prompt: prompts[k], aspectRatio: imgGenAR(), provider: rt.provider, model: rt.model });
-      if (r && r.b64) return { canvas: processGeneral(await loadImgEl(r.src)), fallback: k > 0 };
-    } catch (e) { imgNoteErr('#' + c.n + ' 표지', k, e); }   /* 다음(더 안전한) 폴백 프롬프트로 — 원인은 남긴다 */
+      var r = await genSermonImage({ jobType: 'background', prompt: prompts[k], aspectRatio: band ? BAND_AR : imgGenAR(), provider: rt.provider, model: rt.model });
+      if (r && r.b64) return { canvas: genTag(processGeneral(await loadImgEl(r.src)), engine, model), fallback: k > 0 };
+    } catch (e) { imgNoteErr('#' + c.n + (band ? ' 상단 띠 표지' : ' 표지'), k, e); }   /* 다음(더 안전한) 폴백 프롬프트로 — 원인은 남긴다 */
   }
   return null;
 }
@@ -36699,7 +36733,12 @@ async function generateImageSetFromCuts(id, meta, cuts, TK){   /* v766 TK = 무�
       }
       /* ② 화면 규격마다 잘라 맞춘 뒤 각각 합성한다 — 제목·성구 텍스트는 규격별로 다시 앉혀야
          (초광각에 맞춘 글자를 나중에 자르면 좌우가 잘려 나가므로) 두 판 모두 온전하다. */
-      await bandPrep(bg);   /* v782 상단 띠를 자를 자리(머리가 잘리지 않게) — 띠를 만들 때만, 그림마다 한 번 */
+      if (!isDeriv && imgTopBand()){   /* v789 상단 띠 = 같은 장면을 띠 비율로 따로 그린다(본문 컷은 이 띠 그림에서 파생 — lastCanvas._band) */
+        stageStart('이미지 생성 ' + (i + 1) + '/' + cuts.length + ' (#' + tag + ' 상단 띠)');
+        await bandGen(bg, c);
+        if (bg._band === null) warn.push('#' + c.n + '(상단 띠 따로 생성 실패 — 본당 그림을 잘라 씀)');
+      }
+      await bandPrep(bg);   /* v782 상단 띠를 자를 자리(머리가 잘리지 않게) — 띠 그림을 따로 못 그렸을 때만 AI 에게 묻는다(v789) */
       for (var t = 0; t < targets.length; t++){
         var T = targets[t], base = fitScreen(bg, T.s);
         var b = isDeriv ? await deriveScriptureBg(base, isScr ? c : null, T.s)
@@ -37015,6 +37054,7 @@ async function imgComposeMade(made, meta){
   var targets = imgScreenTargets();
   for (var mi = 0; mi < made.length; mi++){
     var M = made[mi]; M.files = [];
+    if (M.kind !== 'scr') await bandGen(M.bg, M.cut);   /* v789 새로 그린 그림이면 띠 그림도 따로(뒤의 본문 컷은 같은 bg 라 그대로 쓴다) */
     await bandPrep(M.bg);   /* v782 */
     for (var ti = 0; ti < targets.length; ti++){
       var T = targets[ti], base = fitScreen(M.bg, T.s);
@@ -37060,7 +37100,7 @@ async function imgRegenOne(n){
   var made = [];
   irBusy(true, n);
   irStage('#' + n + ' 이미지를 다시 만들고 있습니다 — <b>' + esc(imgEngineLabel(eng, mdl)) +
-    '</b> · 보통 20~60초 걸립니다. 창을 닫지 마세요.', 'busy');
+    '</b> · 보통 20~60초 걸립니다' + (!isScr && imgTopBand() ? '(상단 띠 그림도 따로 그려 두 배쯤)' : '') + '. 창을 닫지 마세요.', 'busy');
   var pack = await loadImgSetZip(S.meta);
   try {
     var srcCanvas = null;
@@ -37071,13 +37111,13 @@ async function imgRegenOne(n){
       if (!pack) throw new Error('저장된 이미지 zip이 없어 파생할 원본이 없습니다 — 먼저 전체 생성을 해주세요.');
       var pf = zipCutFile(pack.zip, cuts[p].n);
       if (!pf) throw new Error('zip에서 #' + cuts[p].n + ' 이미지를 찾지 못했습니다.');
-      srcCanvas = await pngToCanvas(await pf.async('blob'));
+      srcCanvas = await zipBandAttach(pack.zip, cuts[p].n, await pngToCanvas(await pf.async('blob')));   /* v789 상단 띠는 그 번호의 띠 판에서 */
       made.push({ n: c.n, bg: srcCanvas, kind: 'scr', cut: c });
     } else {
       var got = isCover ? await genCoverWithRetry(c, eng, mdl) : await genBgWithRetry(c, eng, mdl);
       if (!got || !got.canvas) throw new Error('이미지 생성 실패(엔진 응답 없음) — 다른 엔진으로 시도해 보세요.');
       srcCanvas = got.canvas;
-      made.push({ n: c.n, bg: srcCanvas, kind: isCover ? 'cover' : 'bg' });
+      made.push({ n: c.n, bg: srcCanvas, kind: isCover ? 'cover' : 'bg', cut: c });   /* v789 cut — 상단 띠 그림을 같은 프롬프트로(bandGen) */
       /* ★ 뒤에 붙은 본문 컷들은 이 이미지의 파생본이므로 함께 다시 만든다 */
       for (var q = i + 1; q < cuts.length && cuts[q].type === '본문'; q++){
         irStage('본문 #' + cuts[q].n + ' 을(를) 새 이미지에서 다시 파생하는 중…', 'busy');
@@ -37359,7 +37399,7 @@ async function imgCutDelete(n){
         var newF = follow.map(function(x){ return x - 1; });
         if (pf){
           irStage('본문 이미지 #' + newF.join(', #') + ' 을(를) #' + cuts[p].n + ' 에서 다시 만드는 중…', 'busy');
-          var src = await pngToCanvas(await pf.async('blob'));
+          var src = await zipBandAttach(pack.zip, cuts[p].n, await pngToCanvas(await pf.async('blob')));   /* v789 */
           var made = follow.map(function(x, f){ var cc = nc[i + f]; return { n: cc.n, bg: src, kind: 'scr', cut: cc }; });
           await imgComposeMade(made, meta);
           made.forEach(function(M){
@@ -37584,7 +37624,7 @@ async function imgCutInsertCore(S, after, spec, stage){
       var pf = isScr ? zipCutFile(pack.zip, src) : null;
       if (pf){
         stage('본문 이미지 #' + M + ' 을(를) #' + src + ' 에서 만드는 중…');
-        var made = [{ n: M, bg: await pngToCanvas(await pf.async('blob')), kind: 'scr', cut: nc[i + 1] }];
+        var made = [{ n: M, bg: await zipBandAttach(pack.zip, src, await pngToCanvas(await pf.async('blob'))), kind: 'scr', cut: nc[i + 1] }];   /* v789 */
         await imgComposeMade(made, meta);
         made[0].files.forEach(function(f){ pack.zip.file(f.dir + ('0' + M).slice(-2) + f.ext, f.blob); });
       } else if (!isScr && await zipCopyCut(pack.zip, src, M)) placeholder = true;
@@ -42955,7 +42995,7 @@ function occKnobPaint(){
           if (p < 0) throw new Error('파생할 직전 일반 이미지를 찾지 못했습니다.');
           var pack0 = await loadImgSetZip(S.meta); if (!pack0) throw new Error('이미지 zip 이 없어 파생할 원본이 없습니다.');
           var pf = zipCutFile(pack0.zip, S.cuts[p].n); if (!pf) throw new Error('zip 에서 #' + S.cuts[p].n + ' 이미지를 찾지 못했습니다.');
-          src = await pngToCanvas(await pf.async('blob'));
+          src = await zipBandAttach(pack0.zip, S.cuts[p].n, await pngToCanvas(await pf.async('blob')));   /* v789 */
         }
         var engName = imgEngineLabel(eng, mdl);
         T.label('#' + n + ' 후보 ' + vars.length + '장 만들기' + (isScr ? '' : ' · ' + engName));
