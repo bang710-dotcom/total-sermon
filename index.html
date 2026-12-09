@@ -27559,6 +27559,7 @@ function renderLbtYearPane(){
         (hasOpt ? '<span class="lbtYBadge has">선택지 ' + w.opts.length + '</span>' : '') +
         (u ? '<span class="lbtUsed">✓ 설교함</span>' : '') +
         (ok && !wo ? '<button class="btn sub lbtYGenOne" type="button" data-t="' + w.tid + '">' + (hasOpt ? '다시 구상' : '개요 초안') + '</button>' : '') +
+        (ok && !wo && hasOpt ? '<button class="btn sub lbtYPrep" type="button" data-t="' + w.tid + '" title="개요 선택지와 GBS 질문을 설교 준비 자료(PDF)로 — 다른 설교자에게 넘길 때">준비자료 생성</button>' : '') +   /* v787 */
         (ok && !wo ? ltcwwMenuHtml(w, mo) : '') +   /* v757 LTC 교안 네 유형 */
         (wo && !ok ? '<button class="btn sub lbtYDelTopic" type="button" data-t="' + w.tid + '"><svg class=ico aria-hidden=true><use href=#i-trash></use></svg> 삭제</button>' : '') +
         '</div>' +
@@ -28442,6 +28443,8 @@ function lbtYearPaneClick(e){
   }
   var one = t.closest('.lbtYGenOne');
   if (one) { withBusy(one, '구상 중…', function(){ return aiLbtYearWeeks([one.dataset.t]).catch(function(er){ renderSyncState(); toast('개요 초안 실패: ' + er.message); }); })(); return true; }
+  var prep = t.closest('.lbtYPrep');   /* v787 설교 준비 자료 PDF */
+  if (prep) { withBusy(prep, '만드는 중…', function(){ return lbtPrepRun(prep.dataset.t).catch(function(er){ toast('준비자료 생성 실패: ' + er.message); }); })(); return true; }
   var dt = t.closest('.lbtYDelTopic');
   if (dt) {
     var hd = lbtYWeek(dt.dataset.t); if (!hd) return true;
@@ -28591,6 +28594,113 @@ function lbtGbsHtml(w){
     (lbtGbsStale(w) ? '<span class="warn">주제가 바뀌었습니다 — 다시 만들거나 고쳐 주세요</span>' : '') + '</summary>' +
     LTCWW_GBS_CAT.map(function(c, i){ return '<label>' + c + '</label><textarea class="lbtYGbsQ" rows="3" data-t="' + tid + '" data-i="' + i + '">' + esc(w.gbs.q[i]) + '</textarea>'; }).join('') +
     '<div class="toolrow"><button class="btn sub lbtYGbsOne" type="button" data-t="' + tid + '"><svg class=ico aria-hidden=true><use href=#i-refresh></use></svg> 이 주만 다시 만들기</button></div></details>';
+}
+/* ══ v787 — 주 카드 [준비자료 생성] (2026-12-09 목사님 요청 「매달 둘째 주일에는 전도사님들이 설교한다」) ══
+   그 주의 개요 선택지(opts)와 GBS 질문(gbs)을 다른 설교자에게 넘길 「설교 준비 자료」 PDF 로 엮는다. AI 호출 없음 — 이미 만든 것만 싣는다.
+   모양은 목사님이 Ask 창으로 만든 「2027-01-10 설교 준비 자료 (Why에서 Way로).pdf」 그대로: 한눈에 보기 표 · 그 달의 흐름 · 자료 사용 안내 ·
+   선택지 표 · 선택지마다 주제 근거·질문에 답하기·대지(근거→반론→응답→예시→적용)·소그룹 나눔 · GBS 질문.
+   조판은 대화 모듈의 문서 만들기(window.tsaDocMake = docMake 'pdf' — Ask 창 doc_create 와 같은 A4 PDF)에 마크다운을 넘긴다. 저장 = 결과함 오늘 폴더. */
+function lbtPrepLine(s){ return String(s == null ? '' : s).replace(/\s*\n\s*/g, ' ').trim(); }
+function lbtPrepCell(s){ return lbtPrepLine(s).replace(/\|/g, '｜'); }   /* 마크다운 표 칸 — | 는 칸 나눔으로 읽힌다 */
+/* 두 본문 표기가 같은 책의 겹치는 장인가(lbtGbsRefCheck 와 같은 기준) — 못 읽으면 false */
+async function lbtPrepSameRef(a, b){
+  var x = parseRange(a), y = parseRange(b); if (!x || !y) return false;
+  var idx = await bibleIndex(), n = function(r){ var k = idx.filter(function(i){ return i.ko === r.book || i.abbr === r.book; })[0]; return k ? k.n : null; };
+  var nx = n(x), ny = n(y);
+  return nx != null && nx === ny && x.c1 <= y.c2 && y.c1 <= x.c2;
+}
+async function lbtPrepMd(hit, withGbs){
+  var w = hit.w, mo = hit.mo, G = lbtG(mo.g), opts = w.opts || [], p = w.d.split('-');
+  var nos = function(ks){ return ks.map(function(k){ return '선택지 ' + k; }).join(' · '); };
+  var L = ['영락교회 대학부 · 연간 시리즈 「' + LBT_SERIES + ' — 질문이 길이 되는 한 해」(요 14:6)', '', '## 이 주일 한눈에 보기', '',
+    '| 항목 | 내용 |', '|---|---|', '| 날짜 | ' + (+p[0]) + '년 ' + (+p[1]) + '월 ' + (+p[2]) + '일(주일) |'];
+  if (G) L.push('| ' + mo.m + '월 주제 | ' + lbtPrepCell(G.t + (mo.theme ? ' — 「' + mo.theme + '」' : '')) + ' |');
+  L.push('| 주일 질문(설교 제목 가제) | ' + lbtPrepCell(w.title || '') + ' |');
+  w.ids.forEach(function(id){ var q = lbtQ(id); if (q) L.push('| 기본 질문 ' + id + ' | ' + lbtPrepCell(q.q) + ' |'); });
+  if (w.dir) L.push('| 설교 방향 | ' + lbtPrepCell(w.dir) + ' |');
+  if ((w.refs || []).length) L.push('| 추천 본문 | ' + lbtPrepCell(w.refs.map(function(r){ return r.r + (r.story ? '(이야기 본문)' : ''); }).join(' · ')) + ' |');
+  L.push('');
+  if (mo.flow) L.push('**' + mo.m + '월의 흐름** ' + lbtPrepLine(mo.flow), '');
+  var sib = mo.weeks.filter(function(x){ return x.d; });
+  if (sib.length > 1) L.push('**' + mo.m + '월의 주일** ' + sib.map(function(x){ return lbtMd(x.d) + ' 「' + lbtPrepLine(x.title || '(가제 없음)') + '」' + (x === w ? '(이 주일)' : ''); }).join(' · '), '');
+  /* 말씀 나눔 질문이 짚은 추천 본문(aiLbtYearGbs 가 질문 안에 표기를 넣게 했다)과, 그 본문으로 쓴 선택지 */
+  var gRef = withGbs ? (w.refs || []).filter(function(r){ return w.gbs.q[1].indexOf(r.r) >= 0; })[0] : null, same = [], other = [];
+  if (gRef) for (var i = 0; i < opts.length; i++) ((await lbtPrepSameRef(gRef.r, opts[i]['본문'])) ? same : other).push(i + 1);
+  L.push('## 자료 사용 안내', '',
+    '- 아래 선택지 ' + opts.length + '개는 같은 주일 질문에 대해 본문과 변증 방식을 달리한 개요 초안입니다. 하나를 골라 쓰셔도 되고, 대지·예시를 섞어 쓰셔도 됩니다.',
+    '- 각 대지는 근거(본문 주해) → 반론(청년들이 실제로 품는 의심) → 응답 → 예시 → 적용 순서입니다.');
+  if (withGbs) L.push('- GBS 질문은 예배 뒤 소그룹에서 그대로 쓰이고, 길 앱과 LTC 교안에도 같은 질문이 실립니다.' +
+    (!gRef ? '' : same.length
+      ? (other.length ? ' 「말씀 나눔」 질문이 ' + gRef.r + ' 본문을 짚고 있으므로, 본문이 다른 선택지(' + nos(other) + ')로 설교하실 경우 미리 알려 주시면 질문을 맞추겠습니다.' : '')
+      : ' 「말씀 나눔」 질문이 짚은 ' + gRef.r + ' 본문은 선택지 본문과 다릅니다. 설교 본문이 정해지면 미리 알려 주세요. 질문을 맞추겠습니다.'));
+  L.push('');
+  if (opts.length) {
+    L.push('| 선택지 | 본문 | 핵심 메시지 | 변증 방법 |', '|---|---|---|---|');
+    opts.forEach(function(o, k){ L.push('| ' + (k + 1) + ' | ' + lbtPrepCell(o['본문']) + ' | ' + lbtPrepCell(o['핵심메시지']) + ' | ' + lbtPrepCell(o['변증방법']) + ' |'); });
+    L.push('');
+  }
+  opts.forEach(function(o, k){
+    L.push('---', '', '## 선택지 ' + (k + 1) + ' — ' + lbtPrepLine(o['제목'] || w.title || ''), '');
+    var hd = [];
+    if (o['본문']) hd.push('**본문** ' + lbtPrepLine(o['본문']));
+    if (o['변증방법']) hd.push('**변증 방법** ' + lbtPrepLine(o['변증방법']));
+    if (hd.length) L.push(hd.join(' · '), '');
+    if (o['핵심메시지']) L.push('> 핵심 메시지: ' + lbtPrepLine(o['핵심메시지']), '');
+    if (o['주제근거']) L.push('### 주제 근거', '', lbtPrepLine(o['주제근거']), '');
+    var qa = (o['질문응답'] || []).filter(function(a){ return a && a['답']; });
+    if (qa.length) {
+      L.push('### 질문에 답하기', '');
+      qa.forEach(function(a){ if (a['질문']) L.push('**Q. ' + lbtPrepLine(a['질문']) + '**', ''); L.push(lbtPrepLine(a['답']), ''); });
+    }
+    lbtDjParse(o['대지']).forEach(function(d, j){
+      L.push('### 대지 ' + (j + 1) + '. ' + lbtPrepLine(d['문']), '');
+      [['근거', '근거'], ['반론', '반론'], ['응답', '논증'], ['예시', '예시'], ['적용', '적용']].forEach(function(f){   /* 화면 카드(lbtVisHtml)처럼 논증은 「응답」 */
+        var v = lbtPrepLine(d[f[1]]); if (!v) return;
+        if (f[0] === '예시') v = v.replace(/^([「『][^」』]{1,40}[」』])/, '**$1**');
+        L.push('- **' + f[0] + '** ' + v);
+      });
+      L.push('');
+    });
+    var nn = String(o['나눔'] || '').split('\n').map(function(t){ return t.trim(); }).filter(Boolean);
+    if (nn.length) { L.push('### 소그룹 나눔(개요 초안 제안)', ''); nn.forEach(function(t, j){ L.push((j + 1) + '. ' + t); }); L.push(''); }
+  });
+  if (withGbs) {
+    L.push('---', '', '## GBS 질문 — 주일 예배 뒤 소그룹(확정본)', '',
+      'GBS 질문은 설교 원고 없이 주일 질문과 추천 본문으로 미리 만든 질문입니다. 길 앱과 LTC 교안에도 같은 질문이 실립니다.' +
+        (gRef ? ' 「말씀 나눔」은 ' + gRef.r + (same.length ? '(' + nos(same) + ' 본문)' : ' 본문') + '을 짚고 있습니다.' : ''), '');
+    LTCWW_GBS_CAT.forEach(function(c, j){ L.push('### ' + '①②③'.charAt(j) + ' ' + c, '', lbtPrepLine(w.gbs.q[j]), ''); });
+  }
+  return L.join('\n');
+}
+var _lbtPrepBusy = false;
+async function lbtPrepRun(tid){
+  if (_lbtPrepBusy) return;   /* 중간에 화면을 다시 그리면(GBS 만들기) 새 단추가 눌릴 수 있다 */
+  var hit = lbtYWeek(tid); if (!hit || !hit.w.d) { toast('확정한 계획에서 이 주를 찾지 못했습니다.'); return; }
+  if (!(hit.w.opts && hit.w.opts.length)) { toast('먼저 [개요 초안]으로 선택지를 만들어 주세요.'); return; }
+  if (typeof window.tsaDocMake !== 'function') { toast('PDF 만들기를 불러오지 못했습니다 — 새로 고친 뒤 다시 눌러 주세요.'); return; }
+  _lbtPrepBusy = true;
+  try {
+    var withGbs = lbtGbsOk(hit.w);
+    if (!withGbs || lbtGbsStale(hit.w)) {
+      var ch = await uiChoose(withGbs ? '이 주의 GBS 질문은 주제(가제·질문)를 바꾸기 전에 만든 것입니다.' : '이 주의 GBS 질문이 아직 없습니다.',
+        { okText: withGbs ? 'GBS 다시 만들고 이어서' : 'GBS 질문 만들고 이어서', extraText: withGbs ? '지금 질문 그대로' : 'GBS 없이 만들기', cancelText: '취소' });
+      if (ch !== 'ok' && ch !== 'extra') return;
+      if (ch === 'ok') {
+        if (!aiKey()) { toast('설정 탭에 Claude API 키를 먼저 입력해 주세요.'); return; }
+        if (_lbtGbsBusy) { toast('GBS 질문을 만드는 중입니다 — 끝난 뒤 다시 눌러 주세요.'); return; }
+        await lbtGbsRun([tid]);   /* 결과·실패는 lbtGbsRun 이 알린다 */
+        hit = lbtYWeek(tid); if (!hit || !lbtGbsOk(hit.w) || lbtGbsStale(hit.w)) return;
+      }
+      withGbs = lbtGbsOk(hit.w);
+    }
+    var p = hit.w.d.split('-'), title = (+p[0]) + '년 ' + (+p[1]) + '월 ' + (+p[2]) + '일 주일 설교 준비 자료';
+    var fname = hit.w.d + ' 설교 준비 자료 (' + LBT_SERIES + ').pdf', blob;
+    showWaitOverlay('설교 준비 자료 조판 중', '선택지 ' + hit.w.opts.length + '개' + (withGbs ? '와 GBS 질문' : '') + '을 PDF로 엮고 있습니다.', 0);
+    try { blob = await window.tsaDocMake('pdf', title, await lbtPrepMd(hit, withGbs)); }
+    finally { hideWaitOverlay(); }
+    await saveBlobToResults(blob, fname);   /* 폴더가 연결되지 않았으면 내려받기 + 알림은 saveBlobToResults 가 */
+    if (canFolderSave()) toast('설교 준비 자료를 저장했습니다 — 결과함 ' + todayLocal_() + ' · ' + fname);
+  } finally { _lbtPrepBusy = false; }
 }
 /* 길 앱에 보낼 한 해치 — 날짜가 있는 주 모두(GBS 질문이 아직 없는 주는 gbs 가 빈 배열) */
 function lbtGbsPayload(){
@@ -39265,7 +39375,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v786';
+var APP_VER = 'v787';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
@@ -42160,6 +42270,7 @@ function occKnobPaint(){
     if (fmt === 'pdf') return docPdf(title, blocks);
     throw new Error('알 수 없는 형식: ' + fmt);
   }
+  window.tsaDocMake = docMake;   /* v787 Why에서 Way로 주 카드 [준비자료 생성](lbtPrepRun) — Ask 창 문서 만들기와 같은 PDF 조판 */
   /* 만든 파일 카드 — [내려받기](늘) · [열기](브라우저가 보여 주는 형식만) */
   function agFileCard(T, blob, name, where){
     var url = URL.createObjectURL(blob), ext = docExt(name);
