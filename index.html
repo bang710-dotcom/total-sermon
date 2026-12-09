@@ -37405,7 +37405,7 @@ async function imgCutDelete(n){
           made.forEach(function(M){
             var tg = ('0' + M.n).slice(-2);
             zipDropCut(pack.zip, M.n);
-            M.files.forEach(function(f){ pack.zip.file(f.dir + tg + f.ext, f.blob); });
+            M.files.forEach(function(f){ pack.zip.file(f.dir + tg + (f.sub ? '-' + f.sub : '') + f.ext, f.blob); });   /* v789 상단 띠 긴 본문 쪽(NN-2 …)이 첫 쪽을 덮어쓰던 것 */
           });
         } else notes.push('본문 이미지 #' + newF.join(', #') + ' 은(는) 앞 이미지 #' + cuts[p].n + ' 을(를) zip 에서 찾지 못해 다시 만들지 못했습니다 — [↻ 재생성]을 눌러 주세요');
       }
@@ -37626,7 +37626,7 @@ async function imgCutInsertCore(S, after, spec, stage){
         stage('본문 이미지 #' + M + ' 을(를) #' + src + ' 에서 만드는 중…');
         var made = [{ n: M, bg: await zipBandAttach(pack.zip, src, await pngToCanvas(await pf.async('blob'))), kind: 'scr', cut: nc[i + 1] }];   /* v789 */
         await imgComposeMade(made, meta);
-        made[0].files.forEach(function(f){ pack.zip.file(f.dir + ('0' + M).slice(-2) + f.ext, f.blob); });
+        made[0].files.forEach(function(f){ pack.zip.file(f.dir + ('0' + M).slice(-2) + (f.sub ? '-' + f.sub : '') + f.ext, f.blob); });   /* v789 쪽 번호 */
       } else if (!isScr && await zipCopyCut(pack.zip, src, M)) placeholder = true;
       else notes.push('#' + M + ' 그림은 zip 에 넣지 못했습니다(앞 일반 이미지 #' + src + ' 이(가) zip 에 없음) — [↻ 재생성]을 눌러 주세요');
       var cnt = zipRootCount(pack.zip);
@@ -39445,7 +39445,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v788';
+var APP_VER = 'v789';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
