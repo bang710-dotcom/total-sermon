@@ -16275,7 +16275,7 @@ function cuKeyOk(){
   if (ae.matches && ae.matches('textarea, input, select, [contenteditable]')) return false;   /* 메타 칸 등 — 브라우저 기본 ⌘Z */
   return cp.contains(ae);   /* 작성 화면 안의 단추 등 */
 }
-/* 작성 칸 목록 — 되돌린 뒤 바뀐 칸을 찾으려고 앞뒤를 비교한다(같은 종류·번호가 겹치면 순번을 붙인다) */
+/* 작성 칸 목록 — 되돌린 뒤 바뀐 칸을 찾으려고 앞뒤를 비교한다(같은 종류·번호가 겹치면 순번을 붙인다). st = 칸 안 스크롤 */
 function cuFieldVals(){
   var list = [], seen = {};
   CU_BOX.forEach(function(id){
@@ -16284,21 +16284,36 @@ function cuFieldVals(){
       if (t.tagName === 'INPUT' && !/^(text|search)$/.test(t.type)) return;
       var d = t.dataset || {}, k = id + ' ' + t.tagName + '.' + (t.classList[0] || '') + '[' + [d.k, d.pi, d.pk, d.bi, d.si, d.ci, d.i, d.f].join(',') + ']';
       seen[k] = (seen[k] || 0) + 1;
-      list.push({ k: k + seen[k], el: t, v: t.value });
+      list.push({ k: k + seen[k], el: t, v: t.value, st: t.scrollTop });
     });
   });
   return list;
 }
-/* pos 글자가 보이게 — 이미 화면 안이면 그대로(saJumpTo 와 같은 방식) */
+/* v788 pos 글자의 칸 안 세로 자리(px, 칸 글 맨 위부터) — 입력칸과 같은 글꼴·여백·폭의 숨은 상자에 앞 글을 넣어 잰다.
+   예전엔 글자 수 비율로 어림해(줄 길이가 고르지 않으면 몇 줄~몇 화면 어긋남) 이미 보이던 커서도 엉뚱한 데로 스크롤했다. */
+function cuCaretY(t, pos){
+  var cs = getComputedStyle(t), d = document.createElement('div'), s = d.style, m = document.createElement('span');
+  (typeof ED_HL_STYLE !== 'undefined' ? ED_HL_STYLE : ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'wordBreak', 'overflowWrap', 'paddingTop', 'paddingRight', 'paddingLeft'])
+    .forEach(function(k){ s[k] = cs[k]; });
+  s.position = 'absolute'; s.visibility = 'hidden'; s.left = '-9999px'; s.top = '0'; s.whiteSpace = cs.whiteSpace || 'pre-wrap';
+  s.boxSizing = 'content-box'; s.borderStyle = 'solid'; s.borderColor = 'transparent';
+  s.width = Math.max(0, t.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)) + 'px';
+  d.textContent = (t.value || '').slice(0, pos); m.textContent = '\u200b'; d.appendChild(m);
+  document.body.appendChild(d);
+  var y = m.offsetTop;
+  document.body.removeChild(d);
+  return y;
+}
+/* pos 글자가 보이게 — 이미 칸 안·화면 안에 보이면 그대로 둔다 */
 function cuReveal(t, pos){
   try {
-    var len = Math.max(1, (t.value || '').length), frac = Math.min(1, pos / len), inner = t.scrollHeight > t.clientHeight + 4;
-    if (inner) t.scrollTop = Math.max(0, frac * t.scrollHeight - t.clientHeight / 3);
-    var r = t.getBoundingClientRect(), y = r.top + (inner ? t.clientHeight / 3 : frac * r.height);
+    var cs = getComputedStyle(t), a = cuCaretY(t, pos), lh = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 16) * 1.6;
+    if (t.scrollHeight > t.clientHeight + 4 && (a < t.scrollTop || a + lh > t.scrollTop + t.clientHeight)) t.scrollTop = Math.max(0, a - t.clientHeight / 3);
+    var y = t.getBoundingClientRect().top + (parseFloat(cs.borderTopWidth) || 0) + a - t.scrollTop;
     var sc = t.parentElement;
     while (sc && sc !== document.body && !(sc.scrollHeight > sc.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
     var win = !sc || sc === document.body, top = win ? 0 : sc.getBoundingClientRect().top, h = win ? innerHeight : sc.clientHeight;
-    if (y >= top + 110 && y <= top + h - 60) return;   /* 위쪽 110px 은 고정 줄(#edStyleBar)·머리줄이 덮는다 */
+    if (y >= top + 110 && y + lh <= top + h - 60) return;   /* 위쪽 110px 은 고정 줄(#edStyleBar)·머리줄이 덮는다 */
     if (win) window.scrollBy(0, y - innerHeight / 3);
     else sc.scrollTop += y - (top + h / 3);
   } catch (e) {}
@@ -16310,7 +16325,10 @@ function cuApply(s){
   var ae = document.activeElement, wasField = cuField(ae);
   var before = cuFieldVals(), aeKey = null, aeSel = null;
   before.forEach(function(f){ if (f.el === ae) { aeKey = f.k; try { aeSel = [ae.selectionStart, ae.selectionEnd]; } catch (e) {} } });
-  var scr = ['editorPane', 'page-compose', 'composeMeta'].map(function(id){ var el = document.getElementById(id); return [el, el ? el.scrollTop : 0]; });
+  /* v788: 작성창을 감싼 스크롤 상자를 모두 떠 둔다 — 화면 폭에 따라 editorPane·page-compose·main 중 어느 것이 스크롤하는지 달라진다 */
+  var scr = [];
+  for (var sEl = document.getElementById('editorPane'); sEl && sEl !== document.body && sEl !== document.documentElement; sEl = sEl.parentElement) scr.push([sEl, sEl.scrollTop]);
+  var cmEl = document.getElementById('composeMeta'); if (cmEl) scr.push([cmEl, cmEl.scrollTop]);
   var winY = window.pageYOffset || 0;
   U.busy = true;
   try {
@@ -16322,16 +16340,23 @@ function cuApply(s){
     try { toast('되돌리기 중 문제가 생겼습니다: ' + (e && e.message || e)); } catch (x) {}
   } finally { U.busy = false; }
   U.base = cuSer(state.compose);
-  scr.forEach(function(p){ if (p[0]) p[0].scrollTop = p[1]; });
+  /* v788: 새로 그린 칸은 스크롤이 0(원고 맨 위)이고 높이도 저장값으로 잠깐 줄어 있다.
+     높이부터 맞추고(집중 모드 fmAutosize · 높이 정한 자유원고 edFreeFit — 원래 다음 프레임에 돈다) 스크롤을 되돌린다.
+     예전엔 줄어든 높이에서 먼저 되돌려 화면이 위로 눌렸고, 칸 안 스크롤은 되돌리지 않았다. */
+  try { if (typeof fmAutosize === 'function') fmAutosize(); } catch (e) {}
+  try { var frTa = document.querySelector('#editorPane .edFree'); if (frTa && typeof edFreeFit === 'function') edFreeFit(frTa); } catch (e) {}
+  scr.forEach(function(p){ if (p[0].scrollTop !== p[1]) p[0].scrollTop = p[1]; });
   if ((window.pageYOffset || 0) !== winY) window.scrollTo(0, winY);
   /* 바뀐 칸으로 — 되살아난 글을 골라 둔다(브라우저 ⌘Z 와 같게). 터치 기기에서 ↺ 를 눌렀으면 자판이 뜨지 않게 보여 주기만 */
-  var old = {}; before.forEach(function(f){ old[f.k] = f.v; });
+  var old = {}, oldSt = {}; before.forEach(function(f){ old[f.k] = f.v; oldSt[f.k] = f.st; });
   var after = cuFieldVals(), hit = null, prev = null;
   for (var i = 0; i < after.length; i++) {
     var f = after[i];
+    if (oldSt[f.k]) f.el.scrollTop = oldSt[f.k];   /* 칸 안 스크롤도 그대로 */
     if (f.k === aeKey) prev = f;
     if (!hit && old[f.k] !== f.v && f.el.offsetParent !== null) hit = f;
   }
+  if (prev && old[prev.k] !== prev.v && prev.el.offsetParent !== null) hit = prev;   /* 쓰던 칸이 바뀌었으면 그 칸 — 위쪽 다른 칸으로 가지 않게 */
   var touch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
   var focusOk = wasField || !touch;
   if (hit) {
@@ -16347,7 +16372,6 @@ function cuApply(s){
     try { prev.el.focus({ preventScroll: true }); } catch (e) {}
     if (aeSel) { try { prev.el.setSelectionRange(Math.min(aeSel[0], prev.v.length), Math.min(aeSel[1], prev.v.length)); } catch (e) {} }
   }
-  try { if (typeof fmAutosize === 'function') fmAutosize(); } catch (e) {}
   try { if (document.body.classList.contains('freeView') && typeof freeNavRenderSoon === 'function') freeNavRenderSoon(); } catch (e) {}
   try { saveComposeDraftSoon(); } catch (e) {}
   try { if (typeof window.cmSaveStateSoon === 'function') window.cmSaveStateSoon(); } catch (e) {}
@@ -39376,7 +39400,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v787';
+var APP_VER = 'v788';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
