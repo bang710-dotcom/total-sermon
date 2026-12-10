@@ -3585,6 +3585,7 @@ body.focusMode #refInsBar{bottom:72px}
             <button class="btn sub" id="aiModelsResetBtn" type="button" style="width:auto">기본값으로</button>
             <span class="cnt" id="aiModelsStamp" style="margin:0"></span>
           </div>
+          <div class="cnt" id="aiBrainsLine" hidden style="margin-top:8px"></div>
           <div class="cnt" style="margin-top:6px">기본값은 「최신 Opus/Sonnet/Haiku 자동」이라 새 모델이 나오면 저절로 바뀝니다(바뀔 때 알림). 늘 같은 결과물이 필요하면 모델을 직접 고정하세요. 고르는 즉시 저장되고 다른 기기와 공유됩니다. 브라우저 에이전트 모드에서는 적용되지 않습니다.</div>
 
           <div class="setSec">AI 사용량 <span class="sgSub">이 기기</span></div>
@@ -21288,6 +21289,8 @@ function aiModelInfo(id){
   return (c && c.list.filter(function(x){ return x && x.id === id; })[0]) || null;
 }
 function aiModelName(id){
+  var b = aiBrainOf(id);   /* v790 'codex:gpt-6-luna' → 'ChatGPT · GPT-6-Luna' */
+  if (b) return AI_BRAINS[b.kind].name + ' · ' + aiBrainModelName(b.kind, b.model);
   var i = aiModelInfo(id) || AI_MODELS_BUILTIN.filter(function(x){ return x.id === id; })[0];
   return String((i && i.name) || id).replace(/^Claude\s+/, '');
 }
@@ -21307,9 +21310,80 @@ function aiModelChoice(k){
   var v = s[k] || (f ? f.def : AI_MODEL);
   return AI_MODEL_MIGRATE[v] || v;
 }
-/* 이 기능이 실제로 부를 모델 ID */
-function aiModelFor(k){ return aiModelResolve(aiModelChoice(k)); }
+/* 이 기능이 실제로 부를 모델 ID.
+   v790: 맥 앱에서 이 기능에 다른 두뇌(ChatGPT·Gemini)를 골랐으면 'codex:…'·'agy:…' — 맥 앱(hostAgentCall)만 부를 수 있다.
+   API 키로 직접 부르는 곳은 apiOnly = true 로 불러 늘 Claude 모델을 받는다. */
+function aiModelFor(k, apiOnly){
+  var b = aiBrainChoice(k);
+  if (b && !apiOnly && hostBrainsOn()) return b;
+  return aiModelResolve(aiModelChoice(k));
+}
+
+/* ── 다른 두뇌 — ChatGPT 구독(Codex) · Google 구독(Antigravity) (v790, Total Sermons 맥 앱 1.13.0+, 2026-12-11 목사님 요청) ──
+   맥 앱이 이 맥에 설치·로그인된 Codex·Antigravity CLI 와 모델 목록을 알려 주면(TSA_HOST.agent.brains) 기능별 모델 칸에 그 모델도 뜬다.
+   · 저장: state.settings.aiBrains = { 기능키: 'codex:gpt-6-luna' | 'agy:gemini-4-neon-high' } — aiModels(Claude 선택)와 따로 둔다.
+     그래서 ① Claude 선택은 그대로 남아 「그 두뇌를 못 쓸 때 대신 쓸 모델」(req.fallback)이 되고 ② 금고로 다른 기기에 가도
+     맥 앱이 아닌 곳(웹앱·아이패드·API 키)은 aiBrains 를 보지 않고 Claude 선택대로 처리한다(옛 버전 앱은 이 칸 자체를 모른다).
+   · 맥 앱에서도 그 두뇌를 못 쓰면(없음·로그인 필요·한도·오류) 맥 앱이 Claude 로 대신 쓰고, 진행 단계 'fallback' 으로 알린다. */
+var AI_BRAINS = { codex: { name: 'ChatGPT', app: 'Codex', sub: 'ChatGPT 구독' }, agy: { name: 'Gemini', app: 'Antigravity', sub: 'Google 구독' } };
+var BRAINS_CACHE_KEY = 'tsa.brainsCache';   /* { codex:{ok,reason,models:[{id,name}]}, agy:{…}, at } — 맥 앱이 준 것(계정 정보는 빼고) */
+var _aiBrains = null, _aiBrainsP = null;
+/* 'codex:gpt-6-luna' → { kind, model }. 정규식을 함수 안에 둔다 — aiModelFor 가 이 줄보다 먼저 불려도 안전하게 */
+function aiBrainOf(v){ var m = /^(codex|agy):([A-Za-z0-9][A-Za-z0-9._-]{0,80})$/.exec(String(v || '')); return m ? { kind: m[1], model: m[2] } : null; }
+function hostBrainsOn(){ try { return hostAgentOn() && typeof window.TSA_HOST.agent.brains === 'function'; } catch (e) { return false; } }
+function aiBrainsClean(o){
+  var out = {};
+  if (o && typeof o === 'object' && !Array.isArray(o)) Object.keys(o).forEach(function(k){ if (aiFeature(k) && aiBrainOf(o[k])) out[k] = o[k]; });
+  return out;
+}
+/* 이 기능에 고른 다른 두뇌('codex:…' 등) — 없으면 '' */
+function aiBrainChoice(k){ var o = (window.state && state.settings && state.settings.aiBrains) || {}; return aiBrainOf(o[k]) ? o[k] : ''; }
+function aiBrainSave(k, v){
+  state.settings = state.settings || {};
+  var o = aiBrainsClean(state.settings.aiBrains);
+  if (aiBrainOf(v)) o[k] = v; else delete o[k];
+  if (Object.keys(o).length) state.settings.aiBrains = o; else delete state.settings.aiBrains;
+  save(LS.settings, state.settings);
+  if (typeof vaultTouch === 'function') vaultTouch();
+}
+function aiBrainsInfo(){
+  if (_aiBrains) return _aiBrains;
+  try { var c = JSON.parse(localStorage.getItem(BRAINS_CACHE_KEY) || 'null'); if (c && c.codex && c.agy) return (_aiBrains = c); } catch (e) {}
+  return null;
+}
+/* 맥 앱에서 두뇌 상태·모델 목록 받기(맥 앱이 상태 1분·목록 12시간 기억, force 면 새로) — 달라졌으면 모델 칸을 다시 그린다 */
+function aiBrainsLoad(force){
+  if (!hostBrainsOn()) return Promise.resolve(null);
+  if (_aiBrainsP) return _aiBrainsP;
+  var before = JSON.stringify(aiBrainsInfo());
+  _aiBrainsP = Promise.resolve(window.TSA_HOST.agent.brains(!!force)).then(function(i){
+    if (!(i && i.codex && i.agy)) return aiBrainsInfo();
+    var slim = function(s){ return { ok: !!s.ok, reason: String(s.reason || ''), note: String(s.note || ''), models: (s.models || []).filter(function(m){ return m && aiBrainOf('codex:' + m.id); }).map(function(m){ return { id: String(m.id), name: String(m.name || m.id) }; }) }; };
+    _aiBrains = { codex: slim(i.codex), agy: slim(i.agy), at: +i.at || Date.now() };
+    try { localStorage.setItem(BRAINS_CACHE_KEY, JSON.stringify(_aiBrains)); } catch (e) {}
+    return _aiBrains;
+  }, function(){ return aiBrainsInfo(); }).then(function(i){
+    _aiBrainsP = null;
+    if (JSON.stringify(i) !== before) { try { aiModelsPaint(); } catch (e) {} }
+    return i;
+  });
+  return _aiBrainsP;
+}
+function aiBrainModelName(kind, id){
+  var i = aiBrainsInfo(), m = i && i[kind] && (i[kind].models || []).filter(function(x){ return x.id === id; })[0];
+  return (m && m.name) || id;
+}
+/* 'ChatGPT 준비됨 · Gemini 로그인 필요' 같은 한 줄 */
+function aiBrainsSummary(){
+  var i = aiBrainsInfo();
+  if (!i) return '확인 전';
+  return ['codex', 'agy'].map(function(k){
+    var B = AI_BRAINS[k], s = i[k] || {};
+    return B.name + '(' + B.app + ') ' + (s.ok ? '준비됨 · 모델 ' + (s.models || []).length + '개' : ((s.models || []).length || /로그인/.test(s.reason || '') ? '로그인 필요' : '없음'));
+  }).join(' · ');
+}
 function aiModelSave(k, v){
+  if (aiBrainOf(v)) { aiBrainSave(k, v); return; }   /* v790 다른 두뇌는 따로 */
   state.settings = state.settings || {};
   var o = Object.assign({}, state.settings.aiModels || {}), f = aiFeature(k);
   if (!v || (f && v === f.def)) delete o[k]; else o[k] = v;   /* 기본값은 저장하지 않는다 — 나중에 기본값을 바꾸면 따라가게 */
@@ -21392,20 +21466,56 @@ function aiModelOptsHtml(cur, short){   /* short = 대화창 머리용 짧은 �
   AI_FAMS.forEach(function(f){ var nm = aiModelName(aiModelResolve('auto:' + f[0])); h.push(opt('auto:' + f[0], short ? '자동 · ' + nm : '최신 ' + f[1] + ' 자동 (지금 ' + nm + ')')); });
   h.push('</optgroup><optgroup label="모델 지정">');
   all.forEach(function(m){ h.push(opt(m.id, aiModelName(m.id))); });
-  if (cur && !/^auto:/.test(cur) && !all.some(function(m){ return m.id === cur; })) h.push(opt(cur, cur + ' (목록에 없음)'));
+  if (cur && !/^auto:/.test(cur) && !aiBrainOf(cur) && !all.some(function(m){ return m.id === cur; })) h.push(opt(cur, cur + ' (목록에 없음)'));
   h.push('</optgroup>');
+  /* v790 다른 두뇌 — 맥 앱이 알려 준 모델만(맥 앱이 아닌 곳에서는 고를 수 없다) */
+  if (hostBrainsOn()) {
+    var bi = aiBrainsInfo(), seen = false;
+    ['codex', 'agy'].forEach(function(k){
+      var B = AI_BRAINS[k], s = bi && bi[k], list = (s && s.models) || [];
+      if (!list.length) return;
+      h.push('<optgroup label="' + esc(B.name + ' — ' + B.sub + '(' + B.app + ')' + (s.ok ? '' : ' · 이 맥에서 로그인 필요')) + '">');
+      list.forEach(function(m){ var v = k + ':' + m.id; if (v === cur) seen = true; h.push(opt(v, B.name + ' · ' + m.name)); });
+      h.push('</optgroup>');
+    });
+    if (aiBrainOf(cur) && !seen) h.push('<optgroup label="다른 두뇌">' + opt(cur, aiModelName(cur) + ' (목록에 없음)') + '</optgroup>');
+  }
   return h.join('');
+}
+/* v790 칸에 보일 값 — 맥 앱이면 고른 두뇌가 먼저, 아니면 Claude 선택 */
+function aiModelShown(k){ return (hostBrainsOn() && aiBrainChoice(k)) || aiModelChoice(k); }
+/* 칸에서 고른 값 저장 — 두뇌면 aiBrains 에(Claude 선택은 그대로 = 대신 쓸 모델), Claude 모델이면 두뇌 선택을 지우고 aiModels 에 */
+function aiModelPick(k, v){
+  if (aiBrainOf(v)) { aiBrainSave(k, v); return; }
+  if (aiBrainChoice(k)) aiBrainSave(k, '');
+  aiModelSave(k, v);
 }
 /* 설정 화면의 기능별 칸 + 대화창 선택 칸을 다시 그린다(목록 갱신·이전 코드 적용 뒤) */
 function aiModelsPaint(){
   var g = document.getElementById('aiModelGrid');
   if (g) {
+    var hb = hostBrainsOn();
     g.innerHTML = AI_FEATURES.map(function(f){
-      var cur = aiModelChoice(f.k), dflt = (cur === f.def);
+      var bc = aiBrainChoice(f.k), cur = aiModelShown(f.k), dflt = (aiModelChoice(f.k) === f.def && !bc);
+      /* v790 두뇌를 골랐으면 「못 쓰면 Claude …」(맥 앱) 또는 「맥 앱: ChatGPT · …」(다른 곳 — 여기서는 Claude 선택대로) */
+      var note = bc ? (hb ? ' · 못 쓰면 Claude ' + aiModelName(aiModelResolve(aiModelChoice(f.k))) + ' 가 대신' : ' · Total Sermons 맥 앱에서는 ' + aiModelName(bc)) : '';
       return '<div class="aiMdlRow"><div class="aiMdlHd"><b>' + esc(f.label) + '</b>'
-        + (dflt ? '' : '<span class="aiMdlChg">변경됨</span>') + '<span class="aiMdlDesc">' + esc(f.desc) + '</span></div>'
+        + (dflt ? '' : '<span class="aiMdlChg">변경됨</span>') + '<span class="aiMdlDesc">' + esc(f.desc + note) + '</span></div>'
         + '<select data-aimodel="' + f.k + '">' + aiModelOptsHtml(cur) + '</select></div>';
     }).join('');
+  }
+  var bl = document.getElementById('aiBrainsLine');
+  if (bl) {
+    bl.hidden = !hostBrainsOn();
+    if (!bl.hidden) {
+      var bi = aiBrainsInfo();
+      bl.innerHTML = '<b>다른 두뇌(ChatGPT · Gemini)</b> — ' + esc(aiBrainsSummary())
+        + '<br>이 맥에 로그인된 ChatGPT 구독(Codex)·Google 구독(Antigravity)의 모델도 기능마다 위 칸에서 고를 수 있습니다. 고른 두뇌를 쓸 수 없으면(로그인·사용 한도·오류) 그 요청은 Claude 가 대신 쓰고, 맥 앱이 아닌 곳(웹앱·아이패드)에서는 Claude 선택대로 처리합니다.'
+        + ['codex', 'agy'].map(function(k){
+          var s = bi && bi[k];
+          return (s && !s.ok && /로그인/.test(s.reason || '')) ? ' <button class="btn sub" type="button" data-brainlogin="' + k + '" style="width:auto;margin-top:6px">' + esc(AI_BRAINS[k].app + ' 로그인') + '</button>' : '';
+        }).join('');
+    }
   }
   var st = document.getElementById('aiModelsStamp');
   if (st) {
@@ -21419,21 +21529,56 @@ function aiModelsPaint(){
   if (g) g.addEventListener('change', function(e){
     var s = e.target.closest('select[data-aimodel]'); if (!s) return;
     var f = aiFeature(s.getAttribute('data-aimodel'));
-    aiModelSave(f.k, s.value);
+    aiModelPick(f.k, s.value);
     aiModelsPaint();
+    var b = aiBrainOf(s.value);
+    if (b) {   /* v790 다른 두뇌 */
+      var bs = (aiBrainsInfo() || {})[b.kind], B = AI_BRAINS[b.kind];
+      toast(f.label + ' 두뇌: ' + aiModelName(s.value) + ' (' + B.sub + ')'
+        + (bs && !bs.ok ? '\n⚠ 이 맥에서 ' + B.app + ' 로그인이 필요합니다 — 그 전까지는 Claude 가 대신 씁니다.' : '')
+        + (b.kind === 'codex' && f.k === 'ocr' ? '\n※ ChatGPT 는 PDF 를 읽지 못해 스캔 PDF 는 Claude 가 대신 읽습니다.' : '')
+        + '\n못 쓸 때는 Claude ' + aiModelName(aiModelResolve(aiModelChoice(f.k))) + ' 가 대신 씁니다.');
+      return;
+    }
     var inf = aiModelInfo(aiModelFor(f.k)), needImg = (f.k === 'illocr' || f.k === 'ocr');
     toast(f.label + ' 모델: ' + aiModelName(aiModelFor(f.k)) + (/^auto:/.test(s.value) ? ' (자동)' : '')
       + (needImg && inf && inf.img === false ? '\n⚠ 이 모델은 이미지를 읽지 못합니다 — 이미지 인식이 실패합니다.' : ''));
   });
   var rb = document.getElementById('aiModelsRefreshBtn');
   if (rb) rb.addEventListener('click', withBusy(rb, '받는 중…', function(){
-    return aiModelsRefresh(true).then(function(){ toast('모델 목록을 새로 받았습니다.'); }, function(e){ toast('모델 목록 받기 실패: ' + e.message); });
+    /* v790 맥 앱이면 다른 두뇌의 상태·모델도 새로(API 키가 없으면 Claude 목록 실패 문구는 빼고) */
+    var jobs = [aiModelsRefresh(true).then(function(){ return '모델 목록을 새로 받았습니다.'; },
+      function(e){ return (hostBrainsOn() && !realKey()) ? '' : '모델 목록 받기 실패: ' + e.message; })];
+    if (hostBrainsOn()) jobs.push(aiBrainsLoad(true).then(function(){ aiModelsPaint(); return '다른 두뇌 — ' + aiBrainsSummary(); }));
+    return Promise.all(jobs).then(function(a){ toast(a.filter(Boolean).join('\n') || '모델 목록을 새로 받았습니다.'); });
   }));
+  /* v790 [Codex 로그인]·[Antigravity 로그인] — 맥 앱이 터미널에서 공식 로그인을 연다. 끝날 때까지 5초마다 확인(5분) */
+  var _brainLoginT = null;
+  document.addEventListener('click', function(e){
+    var bt = e.target && e.target.closest ? e.target.closest('[data-brainlogin]') : null;
+    if (!bt || !hostBrainsOn()) return;
+    var k = bt.getAttribute('data-brainlogin'), B = AI_BRAINS[k];
+    if (!B) return;
+    Promise.resolve(window.TSA_HOST.agent.brainLogin(k)).then(function(ok){
+      if (!ok) return;
+      toast('터미널에서 ' + B.sub + ' 계정으로 로그인하세요 — 끝나면 「' + B.name + ' 준비됨」으로 바뀝니다.');
+      clearInterval(_brainLoginT);
+      var t0 = Date.now();
+      _brainLoginT = setInterval(function(){
+        aiBrainsLoad(true).then(function(i){
+          if (i && i[k] && i[k].ok) { clearInterval(_brainLoginT); _brainLoginT = null; aiModelsPaint(); toast(B.name + '(' + B.app + ') 준비됨 — 기능별 모델에서 고를 수 있습니다.'); }
+          else if (Date.now() - t0 > 5 * 60000) { clearInterval(_brainLoginT); _brainLoginT = null; }
+        });
+      }, 5000);
+    }, function(err){ toast('로그인 창을 열지 못했습니다: ' + ((err && err.message) || err)); });
+  });
   var xb = document.getElementById('aiModelsResetBtn');
   if (xb) xb.addEventListener('click', async function(){
-    if (!(state.settings && state.settings.aiModels)) { toast('이미 기본값입니다.'); return; }
-    if (!await uiConfirm('기능별 모델을 모두 기본값으로 되돌릴까요?\n\n' + AI_FEATURES.map(function(f){ return f.label + ' — ' + aiModelName(aiModelResolve(f.def)); }).join('\n'))) return;
+    var hasB = !!(state.settings && state.settings.aiBrains && Object.keys(aiBrainsClean(state.settings.aiBrains)).length);
+    if (!(state.settings && (state.settings.aiModels || hasB))) { toast('이미 기본값입니다.'); return; }
+    if (!await uiConfirm('기능별 모델을 모두 기본값으로 되돌릴까요?' + (hasB ? '\n(고른 ChatGPT·Gemini 두뇌도 지웁니다)' : '') + '\n\n' + AI_FEATURES.map(function(f){ return f.label + ' — ' + aiModelName(aiModelResolve(f.def)); }).join('\n'))) return;
     delete state.settings.aiModels;
+    delete state.settings.aiBrains;   /* v790 */
     save(LS.settings, state.settings);
     aiModelsPaint();
     vaultTouch();   /* v676 */
@@ -21549,7 +21694,7 @@ async function callClaude(system, user, maxTokens, onTick, feature){
   if (!key) throw new Error('설정 탭에 Claude API 키를 입력해 주세요.');
   if (key === '__AGENT__') return bridgeCall(system, user, onTick, { feature: feature, maxTokens: maxTokens });   /* 에이전트 모드 — 비전(이미지) 포함 전부 브리지(구독) */
   var ft = /^claude-/.test(String(feature || '')) ? null : aiFeature(feature || 'main');
-  var model = ft ? aiModelFor(ft.k) : String(feature);
+  var model = ft ? aiModelFor(ft.k, true) : String(feature);   /* v790 API 키 경로 = 늘 Claude(다른 두뇌는 맥 앱만) */
   var genLabel = (onTick && onTick.genLabel) || '결과물';
   var maxT = aiClampTokens(model, maxTokens || 8000);
   showGenOverlay(genLabel);
@@ -22323,14 +22468,25 @@ function hostStatusText(){
   if (st.ok) return 'Claude 준비됨 — AI 버튼을 누르면 ' + (hostIsWin() ? '이 PC' : '이 맥') + '의 Claude Code(구독)로 바로 처리합니다' + (st.email ? ' (' + st.email + ')' : '');
   return (st.reason || 'Claude 를 쓸 수 없습니다') + ' — 사이드바의 [Claude 로그인] 또는 메뉴 [Claude] → [Claude Code 로그인…]';
 }
-var HOST_PHASE = { queued: '차례를 기다리는 중', start: 'Claude 시작', thinking: '생각하는 중', writing: '쓰는 중', retry: '다시 시도하는 중', update: 'Claude Code 업데이트 중', done: '받음' };
+var HOST_PHASE = { queued: '차례를 기다리는 중', start: 'Claude 시작', thinking: '생각하는 중', writing: '쓰는 중', retry: '다시 시도하는 중', update: 'Claude Code 업데이트 중', fallback: 'Claude 가 대신 쓰는 중', done: '받음' };
+/* v790 그 요청을 처리하는 두뇌 이름 — 'ChatGPT' · 'Gemini' · 'Claude'(Claude 로 대신 쓰게 되면 run.brain 을 비운다) */
+function hostBrainName(r){ return (r && r.brain && AI_BRAINS[r.brain]) ? AI_BRAINS[r.brain].name : 'Claude'; }
+/* 고른 두뇌를 못 써 Claude 가 대신 쓸 때 알림 — 같은 까닭은 10분에 한 번만(이미지 여러 장·로그인 안 된 다른 맥에서 줄줄이 뜨지 않게) */
+var _brainFbAt = {};
+function hostBrainFallbackToast(name, reason, code){
+  var k = name + '|' + code;
+  if (_brainFbAt[k] && Date.now() - _brainFbAt[k] < 10 * 60000) return;
+  _brainFbAt[k] = Date.now();
+  toast(name + ' 를 쓸 수 없어 Claude 가 대신 씁니다' + (reason ? '\n(' + String(reason).slice(0, 160) + ')' : ''));
+}
 function hostArView(){
   var keys = Object.keys(_hostRuns);
   if (keys.length){
     var r = _hostRuns[keys[0]], el = _arFmt(Date.now() - r.t0);
     var ph = (r.n ? '쓰는 중 · ' + (r.n > 1000 ? (r.n / 1000).toFixed(1) + 'k' : r.n) + '자' : (HOST_PHASE[r.phase] || '처리 중'));
-    return { kind: 'info', spin: 1, text: r.label + ' — ' + ph + ' · ' + el, sub: (keys.length > 1 ? '외 ' + (keys.length - 1) + '건 함께 처리 중 · ' : '') + 'Claude Code(구독)로 처리 중',
-      short: r.label + ' ' + el, hcancel: true, title: r.label + ' — Claude Code 로 처리 중' };
+    var via = r.brain ? hostBrainName(r) + '(' + AI_BRAINS[r.brain].sub + ')' : 'Claude Code(구독)';   /* v790 */
+    return { kind: 'info', spin: 1, text: r.label + ' — ' + ph + ' · ' + el, sub: (keys.length > 1 ? '외 ' + (keys.length - 1) + '건 함께 처리 중 · ' : '') + via + '로 처리 중',
+      short: r.label + ' ' + el, hcancel: true, title: r.label + ' — ' + via + '로 처리 중' };
   }
   if (_arDone && Date.now() - _arDone.t < 5000) return { kind: 'good', check: 1, text: _arDone.label + ' — 결과 받음', short: '결과 받음', title: '' };
   /* v673: 준비됨·확인 중에는 표시를 숨긴다 — 상단 막대 [Ask Claude] 의 점이 같은 것을 알려 준다(2026-10-17 목사님 요청).
@@ -22339,10 +22495,12 @@ function hostArView(){
   if (!st || st.ok) return null;
   return { kind: 'bad', spin: 0, text: st.reason || 'Claude 를 쓸 수 없음', short: 'Claude 로그인 필요', title: hostStatusText(), hlogin: true };
 }
-function hostOverlayPhase(phase){
+function hostOverlayPhase(phase, brain){
   if (window._cascOn) return;
   var c = $('#genCount'); if (!c) return;
-  var t = { queued: '차례를 기다리는 중…', start: 'Claude 를 깨우는 중…', thinking: '생각하는 중…', retry: '다시 시도하는 중…', update: 'Claude Code 를 업데이트하는 중(한 번만)…' }[phase];
+  var who = (brain && AI_BRAINS[brain]) ? AI_BRAINS[brain].name : 'Claude';   /* v790 ChatGPT·Gemini 로 처리 중이면 그 이름 */
+  var t = { queued: '차례를 기다리는 중…', start: who + ' 를 깨우는 중…', thinking: (who === 'Claude' ? '' : who + ' 가 ') + '생각하는 중…', retry: '다시 시도하는 중…', update: 'Claude Code 를 업데이트하는 중(한 번만)…',
+    fallback: 'Claude 가 대신 쓰는 중…' }[phase];
   if (t) c.textContent = t;
 }
 function hostAgentCall(system, user, onTick, hopt){
@@ -22354,15 +22512,23 @@ function hostAgentCall(system, user, onTick, hopt){
     else { var ft = aiFeature(f || 'main'); fk = ft.k; model = aiModelFor(ft.k); if (ft.effort != null) effort = ft.effort; }
   } catch (e) {}
   var key = 'h' + (++_hostSeq), ov = !hopt.noOverlay && !_taskQuiet;   /* v766 무인 작업은 화면을 덮지 않는다 */
-  var run = _hostRuns[key] = { label: label, t0: Date.now(), n: 0, phase: 'queued', id: null, ov: ov, task: !!_taskQuiet };
+  var bk = aiBrainOf(model);   /* v790 다른 두뇌(ChatGPT·Gemini) */
+  var run = _hostRuns[key] = { label: label, t0: Date.now(), n: 0, phase: 'queued', id: null, ov: ov, task: !!_taskQuiet, brain: bk ? bk.kind : '' };
   if (ov) { _hostOv++; showGenOverlay(label); hostOverlayPhase('queued'); hostCancelArm(); }
   arRender();
-  var req = { system: system, user: user, model: model, effort: effort, feature: fk, maxTokens: hopt.maxTokens || 0, label: label };
-  return Promise.resolve(window.TSA_HOST.agent.generate(req, function(n, phase, id){
+  var req = { system: system, user: user, model: model, effort: effort, feature: fk, maxTokens: hopt.maxTokens || 0, label: label,
+    fallback: (bk && fk) ? aiModelResolve(aiModelChoice(fk)) : '' };   /* v790 그 두뇌를 못 쓰면 맥 앱이 이 Claude 모델로 대신 쓴다 */
+  return Promise.resolve(window.TSA_HOST.agent.generate(req, function(n, phase, id, ex){
     if (id) run.id = id;
+    if (phase === 'fallback' && run.brain) {   /* v790 — 한 번 알리고, 이후 표시는 Claude 로 */
+      var B = AI_BRAINS[run.brain] || { name: '다른 두뇌' };
+      run.brain = '';
+      hostBrainFallbackToast(B.name, (ex && ex.reason) || '', (ex && ex.code) || '');
+      aiBrainsLoad(false);   /* 로그인이 풀렸을 수 있다 — 설정 화면 상태 줄도 맞춘다 */
+    }
     run.phase = phase || run.phase; run.n = n || 0;
     if (run.n) { if (onTick) onTick(run.n); }
-    else if (ov) hostOverlayPhase(run.phase);
+    else if (ov) hostOverlayPhase(run.phase, run.brain);
     else if (run.task) _taskStage = label + ' — ' + (HOST_PHASE[run.phase] || '처리 중');   /* v766 */
   })).then(function(text){
     _arDone = { label: label, t: Date.now() };
@@ -22440,7 +22606,8 @@ async function hostIndClick(){
   document.addEventListener('visibilitychange', function(){ if (!document.hidden && asideRelayActive()) asideRelayPoll(); });
   if (hostAgentOn()) {   /* v667 전용 브라우저: Claude Code 준비 상태 */
     hostStatusRefresh();
-    document.addEventListener('visibilitychange', function(){ if (!document.hidden) hostStatusRefresh(); });
+    document.addEventListener('visibilitychange', function(){ if (!document.hidden) { hostStatusRefresh(); aiBrainsLoad(false); } });   /* v790 다른 두뇌 상태도 */
+    setTimeout(function(){ aiBrainsLoad(false); }, 2500);   /* v790 맥 앱 1.13.0+ 이면 ChatGPT·Gemini 상태·모델 목록 */
   }
 })();
 
@@ -34786,6 +34953,7 @@ var VAULT_FIELDS = [
   { k: 'imgTopBand', n: '1부 예배용 상단 띠' },   /* v780 */
   { k: 'imgVignette', n: '가장자리 비네팅' },
   { k: 'aiModels', n: 'AI 기능별 모델' },
+  { k: 'aiBrains', n: 'AI 기능별 두뇌(ChatGPT·Gemini, 맥 앱)' },   /* v790 — 옛 버전 앱은 이 칸을 몰라 쓰지 않는다 */
   { k: 'sermonForm', n: '설교양식' },   /* v739 A형/B형 */
   { k: 'styleLearn', n: '기존 설교 학습', nx: 1 }   /* v741 문체·논리 흐름 지침(A·B) — 길어서 설정 코드(TSA1.)에는 싣지 않는다(nx) */
 ];
@@ -34804,6 +34972,7 @@ function cfgGet(k){
   if (k === 'imgVignette') return s.imgVignette ? '1' : '';
   if (k === 'imgTopBand') return s.imgTopBand ? '1' : '';
   if (k === 'aiModels') return cfgModelsStr(s.aiModels);
+  if (k === 'aiBrains') return cfgModelsStr(aiBrainsClean(s.aiBrains));   /* v790 */
   if (k === 'imgEngine') return (s.imgEngine === 'gemini' || s.imgEngine === 'krea') ? s.imgEngine : '';
   if (k === 'fluxModel') return fluxModel();   /* v756 기본(FLUX.2 klein) = '' */
   if (k === 'nbModel') return nbModel();   /* v768 기본(Nano Banana Pro) = '' */
@@ -34830,6 +34999,12 @@ function cfgSet(k, v){
     if (str) state.settings.aiModels = JSON.parse(str); else delete state.settings.aiModels;
     return;
   }
+  if (k === 'aiBrains'){   /* v790 */
+    var ob = null; try { ob = v ? JSON.parse(v) : null; } catch (e){}
+    var bo = aiBrainsClean(ob);
+    if (Object.keys(bo).length) state.settings.aiBrains = bo; else delete state.settings.aiBrains;
+    return;
+  }
   if (k === 'imgEngine'){ state.settings.imgEngine = v || 'flux'; return; }
   if (k === 'fluxModel'){ if (FLUX_MODELS[v]) state.settings.fluxModel = v; else delete state.settings.fluxModel; return; }   /* v756 */
   if (k === 'nbModel'){ if (NB_MODELS[v]) state.settings.nbModel = v; else delete state.settings.nbModel; return; }   /* v768 */
@@ -34852,7 +35027,7 @@ function cfgHash(v){
 function cfgMask(F, v){
   v = String(v || ''); if (!v) return '(비어 있음)';
   if (F && F.sec) return v.length > 12 ? v.slice(0, 7) + '…' + v.slice(-4) : v.slice(0, 2) + '…';
-  if (F && F.k === 'aiModels') return '기능 ' + Object.keys(JSON.parse(v)).length + '개 지정';
+  if (F && (F.k === 'aiModels' || F.k === 'aiBrains')) return '기능 ' + Object.keys(JSON.parse(v)).length + '개 지정';
   if (F && F.k === 'styleLearn') return styleLearnSummary(JSON.parse(v));   /* v741 */
   return v.length > 48 ? v.slice(0, 45) + '…' : v;
 }
@@ -35055,7 +35230,7 @@ function xferEncode(){
   if (s.url) o.url = s.url;
   if (s.token) o.token = s.token;
   if (s.fileFmt) o.fileFmt = s.fileFmt;
-  VAULT_FIELDS.forEach(function(F){ if (F.nx) return; var v = cfgGet(F.k); if (v) o[F.k] = (F.k === 'aiModels') ? JSON.parse(v) : v; });
+  VAULT_FIELDS.forEach(function(F){ if (F.nx) return; var v = cfgGet(F.k); if (v) o[F.k] = (F.k === 'aiModels' || F.k === 'aiBrains') ? JSON.parse(v) : v; });
   return 'TSA1.' + btoa(unescape(encodeURIComponent(JSON.stringify(o))));
 }
 function xferDecode(code){
@@ -35069,9 +35244,9 @@ function xferDecode(code){
     var out = {};
     XFER_KEYS.forEach(function(k){
       var v = o[k];
-      if (k === 'aiModels'){   /* 기능별 모델(v615) — 객체(옛 코드) 또는 글자 */
+      if (k === 'aiModels' || k === 'aiBrains'){   /* 기능별 모델(v615)·두뇌(v790) — 객체(옛 코드) 또는 글자 */
         if (typeof v === 'string'){ try { v = JSON.parse(v); } catch (e1){ v = null; } }
-        var str = cfgModelsStr(v); if (str) out[k] = str;
+        var str = cfgModelsStr(k === 'aiBrains' ? aiBrainsClean(v) : v); if (str) out[k] = str;
       } else if (k === 'imgVignette' || k === 'imgTopBand'){ if (v === true || v === '1' || v === 'on') out[k] = '1'; }
       else if (k === 'fileFmt'){ if (v === 'docx' || v === 'hwpx') out[k] = v; }
       else if (typeof v === 'string' && v) out[k] = v;
@@ -36600,7 +36775,7 @@ async function bandAiAsk(cv){
     ]);
   } else {
     var key = realKey(); if (!key) throw new Error('no-ai');
-    var model = aiModelFor('bandcrop'), ctl = new AbortController(), tm = setTimeout(function(){ ctl.abort(); }, 25000);
+    var model = aiModelFor('bandcrop', true), ctl = new AbortController(), tm = setTimeout(function(){ ctl.abort(); }, 25000);
     try {
       var res = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST', signal: ctl.signal,
@@ -39445,7 +39620,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v789';
+var APP_VER = 'v790';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
@@ -42605,7 +42780,7 @@ function occKnobPaint(){
     '- 「~함」「~하기로 함」 같은 짧은 메모체. 머리말·꼬리말 없이 항목만 쓴다.';
   async function agThinkKo(txt){
     var key = realKey(); if (!key) return null;
-    var ft = (window.aiFeature && aiFeature('thinkko')) || {}, model = window.aiModelFor ? aiModelFor('thinkko') : 'claude-haiku-5-5';
+    var ft = (window.aiFeature && aiFeature('thinkko')) || {}, model = window.aiModelFor ? aiModelFor('thinkko', true) : 'claude-haiku-5-5';   /* v790 API 키 경로 = 늘 Claude */
     var ctrl = new AbortController(), to = setTimeout(function(){ try { ctrl.abort(); } catch(e){} }, 45000);
     try {
       var body = Object.assign({ model: model, max_tokens: (window.aiClampTokens ? aiClampTokens(model, 4000) : 4000), system: AG_TKO_SYS,
@@ -43509,7 +43684,7 @@ function occKnobPaint(){
 
   /* ── 한 차례 답: 도구를 부르면 실행해 결과를 돌려주고 다시 묻기를 반복 ── */
   async function agRespond(pg, aEl){
-    var V = agView(aEl), model = aiModelResolve(modelSel.value), sys = sysFor(pg);
+    var V = agView(aEl), model = aiBrainOf(modelSel.value) ? aiModelFor('chat', true) : aiModelResolve(modelSel.value), sys = sysFor(pg);   /* v790 API 키로 도는 대화는 Claude 로 */
     var msgs = convo.map(function(m){ return { role: m.role, content: m.content }; });
     AG.stopped = false;
     AG.scr = null;   /* v678: 지난 차례의 도구 결과는 다음 질문에 다시 보내지 않으므로, 화면 비교 기준도 차례마다 새로 */
@@ -44040,13 +44215,13 @@ function occKnobPaint(){
     localStorage.removeItem('tsa.aiModel');
   } catch(e){}
   window.aiChatModelPaint = function(){
-    var cur = aiModelChoice('chat');
+    var cur = aiModelShown('chat');   /* v790 맥 앱이면 고른 두뇌가 먼저 */
     modelSel.innerHTML = aiModelOptsHtml(cur, true);
     modelSel.title = '모델 선택 — 지금 ' + aiModelName(aiModelResolve(cur));
   };
   aiChatModelPaint();
   modelSel.addEventListener('change', function(){
-    aiModelSave('chat', modelSel.value);
+    aiModelPick('chat', modelSel.value);
     aiModelsPaint();   /* 설정 화면의 「설교 대화」 칸도 함께 */
   });
 
