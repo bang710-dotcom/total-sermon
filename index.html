@@ -619,7 +619,7 @@ body.focusMode .arIndF{display:inline-flex}
 .brefHd .t{font-weight:700;font-size:var(--fs-lg);color:var(--accent2);flex:1;min-width:0}
 .brefHd .x{background:var(--card2);border:1px solid var(--line);color:var(--text);border-radius:var(--r-md);width:34px;height:34px;font-size:var(--fs-body);cursor:pointer;flex:0 0 auto;font-family:inherit}
 .brefHd .x.on{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}   /* 오른쪽 패널 접힘 상태 표시 */
-.brefHd .x.stFsBtn{width:auto;min-width:34px;padding:0 8px;font-size:var(--fs-sm);font-weight:600;white-space:nowrap}
+.brefHd .x.stFsBtn,.brefHd .x.stFontBtn{width:auto;min-width:34px;padding:0 8px;font-size:var(--fs-sm);font-weight:600;white-space:nowrap}
 .brefHd .x.stFsBtn small{font-size:.82em}
 .brefHd .x:disabled{opacity:.4;cursor:default}
 /* v738 본문연구 창 머리의 본문 범위 칸 — 왼쪽 메뉴에서 바로 열어도 여기서 본문을 고른다.
@@ -637,6 +637,22 @@ body.focusMode .arIndF{display:inline-flex}
 /* 본문연구 오른쪽 창 글자 크기(v641): 창 안에서만 글자 토큰을 --stz 배로 다시 정한다(stFsApply, 기기별 tsa.stFs).
    앱 전체 「화면 크기」(html zoom)와는 따로 곱해진다. 상속 글자(body 15px)도 함께 */
 #stPane{--stz:1;font-size:calc(15px * var(--stz));--fs-xs:calc(11.5px * var(--stz));--fs-sm:calc(12.5px * var(--stz));--fs-md:calc(13.5px * var(--stz));--fs-body:calc(14.5px * var(--stz));--fs-lg:calc(16px * var(--stz));--fs-xl:calc(19px * var(--stz));--fs-2xl:calc(22px * var(--stz))}
+/* 본문연구 오른쪽 창 글꼴(v792): 머리줄 [글꼴] → 고르기 목록(#stFontMenu, 고른 뒤에도 열어 두어 견주어 본다).
+   고른 글꼴 = #stPane 의 --stFont + .stFontOn(stFontApply, 기기별 tsa.stFont). 창 안 단추·입력칸은 앱 글꼴 그대로 — 읽는 글만 바뀐다 */
+#stPane.stFontOn{font-family:var(--stFont)}
+#stPane.stFontOn :is(button,input,select){font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+.stFontWrap{position:relative;flex:0 0 auto}
+.stFontMenu{position:absolute;top:calc(100% + 6px);right:0;z-index:40;width:260px;max-width:calc(100vw - 24px);max-height:calc(100vh - 90px);overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:0 14px 40px rgba(0,0,0,.35);padding:6px}
+.stFontMenu[hidden]{display:none}
+.stFontGrp{font-size:var(--fs-xs);font-weight:600;color:var(--dim);padding:8px 10px 4px}
+.stFontMenu button{display:block;width:100%;text-align:left;background:none;border:none;border-radius:var(--r-sm);padding:7px 10px;color:var(--text);cursor:pointer;line-height:1.35}
+.stFontMenu button:hover{background:var(--card2)}
+.stFontMenu button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
+.stFontMenu .fnm{display:block;font-size:var(--fs-body);font-weight:700}
+.stFontMenu .fsm{display:block;font-size:var(--fs-md);color:var(--dim)}
+.stFontMenu .fnote{display:block;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif;font-size:var(--fs-xs);color:var(--dim);margin-top:2px}
+@font-face{font-family:'MaruBuri';font-weight:400;font-display:swap;src:url(https://hangeul.pstatic.net/hangeul_static/webfont/MaruBuri/MaruBuri-Regular.woff2) format('woff2')}   /* 네이버 CSS 는 굵기마다 이름이 달라 굵은 글씨가 가짜 굵기 → 400·700 을 직접 */
+@font-face{font-family:'MaruBuri';font-weight:700;font-display:swap;src:url(https://hangeul.pstatic.net/hangeul_static/webfont/MaruBuri/MaruBuri-Bold.woff2) format('woff2')}
 .brefBody{padding:14px 16px;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .brefBody .verse{margin-bottom:8px;line-height:1.7}
 #illOv,#illViewOv,#histOv,#arOv{position:fixed;inset:0;z-index:340;display:none;align-items:center;justify-content:center;background:var(--scrim);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);padding:16px}
@@ -3830,7 +3846,7 @@ body.focusMode #refInsBar{bottom:72px}
 </div>
 <div id="studyOv" aria-hidden="true">
   <div class="studyBox" role="dialog" aria-modal="true" aria-labelledby="studyTitle">
-    <div class="brefHd"><span class="stTitleSr" id="studyTitle" role="heading" aria-level="2"></span><div class="stRefBar"><span class="stRefLab" aria-hidden="true">본문연구</span><input type="text" id="stRefIn" class="stRefIn" aria-label="본문 범위" placeholder="로마서 5:1-11" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button class="x stRefGo" id="stRefGo" type="button">열기</button></div><button class="x stFsBtn" id="stFsDown" type="button" aria-label="오른쪽 창 글자 작게" title="오른쪽 창 글자 작게"><small>가</small>−</button><button class="x stFsBtn" id="stFsUp" type="button" aria-label="오른쪽 창 글자 크게" title="오른쪽 창 글자 크게">가+</button><button class="x" id="studySideBtn" type="button" aria-label="오른쪽 패널 접기/펴기" title="오른쪽 패널 접기/펴기">⇔</button><button class="x" id="studyClose" type="button" aria-label="닫기">✕</button></div>
+    <div class="brefHd"><span class="stTitleSr" id="studyTitle" role="heading" aria-level="2"></span><div class="stRefBar"><span class="stRefLab" aria-hidden="true">본문연구</span><input type="text" id="stRefIn" class="stRefIn" aria-label="본문 범위" placeholder="로마서 5:1-11" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button class="x stRefGo" id="stRefGo" type="button">열기</button></div><button class="x stFsBtn" id="stFsDown" type="button" aria-label="오른쪽 창 글자 작게" title="오른쪽 창 글자 작게"><small>가</small>−</button><button class="x stFsBtn" id="stFsUp" type="button" aria-label="오른쪽 창 글자 크게" title="오른쪽 창 글자 크게">가+</button><span class="stFontWrap"><button class="x stFontBtn" id="stFontBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="stFontMenu" title="오른쪽 창 글꼴">글꼴</button><div class="stFontMenu" id="stFontMenu" role="group" aria-label="오른쪽 창 글꼴" hidden></div></span><button class="x" id="studySideBtn" type="button" aria-label="오른쪽 패널 접기/펴기" title="오른쪽 패널 접기/펴기">⇔</button><button class="x" id="studyClose" type="button" aria-label="닫기">✕</button></div>
     <div id="stMss" style="padding:0 12px"></div>
     <div class="stEmptyHint" id="stEmptyHint">연구할 본문 범위를 위 칸에 넣고 Enter 를 누르세요.<small>예: 로마서 5:1-11 · 요 3:16-21 · 시 23</small></div>
     <div class="studyBody">
@@ -9998,7 +10014,7 @@ function studyPaneReturn(){
 function studyCloseOv(){
   var ov = $('#studyOv'); if (!ov) return;
   snFlush();
-  stGrpClose();
+  stGrpClose(); stFontToggle(false);
   ov.classList.remove('on'); ov.setAttribute('aria-hidden', 'true');
   AI_CITE_BACK = null; aiCiteBackPaint();
   devoStudyRemount();
@@ -10013,6 +10029,8 @@ document.addEventListener('keydown', function(e){
   if (document.body.classList.contains('uiDlgOpen') || document.querySelector('#brefOv.on, #featOv.on, #citeOv.on, #calOv.on, #illViewOv.on, #illOv.on')) return;
   if (e.key === 'Escape') {
     if (e.isComposing || e.keyCode === 229) return;
+    var fm = $('#stFontMenu');   /* v792 열린 글꼴 목록이 있으면 목록만 닫는다 */
+    if (fm && !fm.hidden){ e.preventDefault(); e.stopImmediatePropagation(); stFontToggle(false); try { $('#stFontBtn').focus(); } catch (e3) {} return; }
     var om = document.querySelector('#stTabs .stGrpMenu:not([hidden])');
     e.preventDefault(); e.stopImmediatePropagation();
     if (om) { stGrpClose(); var gb = om.parentNode && om.parentNode.querySelector('.stGrpBtn'); if (gb) try { gb.focus(); } catch (e2) {} return; }
@@ -10469,6 +10487,66 @@ function stFsStep(dir){
   toast('본문연구 글자 크기 ' + Math.round(z * 100) + '%');
 }
 stFsApply(stFsGet());
+/* 본문연구 오른쪽 창 글꼴 (v792) — 머리줄 [글꼴] → 목록에서 고르면 바로 바뀐다. 기기별 tsa.stFont(글꼴 k 값).
+   css null = 앱 기본 글꼴. load = 처음 쓸 때 붙이는 웹폰트 CSS — 구글 글꼴·프리텐다드는 글자 묶음별로 쪼개져 있어 화면에 나온 글자 묶음만 받는다.
+   마루부리는 통째 파일(굵기마다 약 0.45MB)이라 CSS 의 @font-face 로 직접 정했다(쓸 때만 받음). 함초롬바탕 = 원고 글꼴(--edSerif, 깔린 기기만) */
+var ST_FONT_GF = 'https://fonts.googleapis.com/css2?display=swap&family=';
+var ST_FONTS = [
+  { k: 'sys', n: '기본 고딕', g: '고딕', css: null },
+  { k: 'pretendard', n: '프리텐다드', g: '고딕', css: "'Pretendard Variable',Pretendard,-apple-system,'Apple SD Gothic Neo',sans-serif", load: 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css' },
+  { k: 'notosans', n: '본고딕', g: '고딕', css: "'Noto Sans KR','Apple SD Gothic Neo',sans-serif", load: ST_FONT_GF + 'Noto+Sans+KR:wght@400;700' },
+  { k: 'nanumgothic', n: '나눔고딕', g: '고딕', css: "'Nanum Gothic','NanumGothic','Apple SD Gothic Neo',sans-serif", load: ST_FONT_GF + 'Nanum+Gothic:wght@400;700' },
+  { k: 'notoserif', n: '본명조', g: '바탕', css: "'Noto Serif KR','AppleMyungjo',serif", load: ST_FONT_GF + 'Noto+Serif+KR:wght@400;700' },
+  { k: 'maruburi', n: '마루부리', g: '바탕', css: "'MaruBuri','AppleMyungjo',serif", note: '화면에서 긴 글 읽기용 바탕' },
+  { k: 'nanummyeongjo', n: '나눔명조', g: '바탕', css: "'Nanum Myeongjo','NanumMyeongjo','AppleMyungjo',serif", load: ST_FONT_GF + 'Nanum+Myeongjo:wght@400;700' },
+  { k: 'gowunbatang', n: '고운바탕', g: '바탕', css: "'Gowun Batang','AppleMyungjo',serif", load: ST_FONT_GF + 'Gowun+Batang:wght@400;700' },
+  { k: 'hcr', n: '함초롬바탕', g: '바탕', css: 'var(--edSerif)', note: '원고와 같은 글꼴 · 한글 프로그램이 깔린 기기만(없으면 애플 명조)' }
+];
+var ST_FONT_CSS = {};
+function stFontLoad(url){
+  if (!url || ST_FONT_CSS[url]) return; ST_FONT_CSS[url] = 1;
+  try { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = url; document.head.appendChild(l); } catch (e){}
+}
+function stFontGet(){
+  var k = ''; try { k = localStorage.getItem('tsa.stFont') || ''; } catch (e){}
+  for (var i = 0; i < ST_FONTS.length; i++) if (ST_FONTS[i].k === k) return ST_FONTS[i];
+  return ST_FONTS[0];
+}
+function stFontApply(f){
+  var p = document.getElementById('stPane');
+  if (p){
+    if (f.css){ stFontLoad(f.load); p.style.setProperty('--stFont', f.css); p.classList.add('stFontOn'); }
+    else { p.style.removeProperty('--stFont'); p.classList.remove('stFontOn'); }
+  }
+  var b = $('#stFontBtn'); if (b) b.title = '오른쪽 창 글꼴 (지금 ' + f.n + ')';
+  $$('#stFontMenu [data-stfont]').forEach(function(o){ o.setAttribute('aria-pressed', o.getAttribute('data-stfont') === f.k ? 'true' : 'false'); });
+}
+function stFontPick(k){
+  var f = ST_FONTS.filter(function(x){ return x.k === k; })[0]; if (!f) return;
+  try { localStorage.setItem('tsa.stFont', f.k); } catch (e){}
+  stFontApply(f);
+}
+/* 목록을 열 때 각 글꼴 이름·보기 글을 그 글꼴로 그린다(웹폰트 CSS 를 그때 모두 붙임 — 보기 글자 묶음만 받는다) */
+function stFontToggle(open){
+  var m = $('#stFontMenu'), b = $('#stFontBtn'); if (!m || !b) return;
+  if (open == null) open = m.hidden;
+  if (open && !m.childElementCount){
+    var g = '';
+    m.innerHTML = ST_FONTS.map(function(f){
+      stFontLoad(f.load);
+      var ff = f.css ? ' style="font-family:' + f.css.replace(/"/g, '&quot;') + '"' : '';
+      var hd = f.g !== g ? '<div class="stFontGrp">' + (f.g === '고딕' ? '고딕 (민글꼴)' : '바탕 (명조)') + '</div>' : ''; g = f.g;
+      return hd + '<button type="button" data-stfont="' + f.k + '" aria-pressed="false"' + ff + '><span class="fnm">' + esc(f.n) + '</span><span class="fsm">은혜와 진리가 충만하더라</span>'
+        + (f.note ? '<span class="fnote">' + esc(f.note) + '</span>' : '') + '</button>';
+    }).join('');
+    stFontApply(stFontGet());
+  }
+  if (m.hidden === !open) return;
+  m.hidden = !open; b.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open){ var c = m.querySelector('[aria-pressed="true"]') || m.querySelector('button'); if (c) try { c.focus({ preventScroll: true }); } catch (e){} }
+}
+document.addEventListener('click', function(e){ if (!(e.target.closest && e.target.closest('.stFontWrap'))) stFontToggle(false); });
+stFontApply(stFontGet());
 (function(){
   var sb = $('#c_study');
   if (sb) sb.addEventListener('click', function(){ var ref = ($('#c_ref').value || '').trim(); if (!ref){ toast('먼저 본문을 입력해 주세요.'); return; } openStudy(ref); });
@@ -10481,6 +10559,8 @@ stFsApply(stFsGet());
     if (ov && (e.target === ov || (e.target.closest && e.target.closest('#studyClose')))){ studyCloseOv(); return; }
     var sd = e.target.closest && e.target.closest('#studySideBtn'); if (sd){ var bd = ov.querySelector('.studyBody'); if (bd) studySetSide(!bd.classList.contains('noSide')); return; }
     var fz = e.target.closest && e.target.closest('.stFsBtn'); if (fz){ stFsStep(fz.id === 'stFsUp' ? 1 : -1); return; }
+    var fb = e.target.closest && e.target.closest('#stFontBtn'); if (fb){ stFontToggle(); return; }   /* v792 글꼴 */
+    var fo = e.target.closest && e.target.closest('#stFontMenu [data-stfont]'); if (fo){ stFontPick(fo.getAttribute('data-stfont')); return; }
     var rg = e.target.closest && e.target.closest('#stRefGo'); if (rg){ studyRefGo(); return; }
     var nt =e.target.closest && e.target.closest('.snTBtn');
     if (nt){
@@ -39784,7 +39864,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v791';
+var APP_VER = 'v792';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
