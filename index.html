@@ -7582,7 +7582,8 @@ function studyFillCol(colEl, vid){
       var vs = (c === r.c1) ? r.v1 : 1, ve = (c === r.c2) ? Math.min(r.v2, verses.length) : verses.length;
       for (var vi = vs; vi <= ve; vi++){ if (!verses[vi - 1]) continue;
         var inner = (vid === 'NET' && inlineData) ? studyNetVerseInner(verses[vi - 1], c, vi, inlineData) : studyVerseInner(verses[vi - 1], reg);
-        rows.push({ cv: c * 1000 + vi, label: c + ':' + vi, inner: inner });
+        var vme = vMergeEnd(verses, vi, c, R.idx + 1);
+        rows.push({ cv: c * 1000 + vi, label: c + ':' + vi + (vme > vi ? '-' + vme : ''), inner: inner });
       }
     }
     var useSvz = STUDY.structOn && colEl.getAttribute('data-vi') === '0';
@@ -20891,6 +20892,14 @@ function bibleIndex(){
   if (devoState._idx) return Promise.resolve(devoState._idx);
   return fetch('bible/index.json').then(function(r){ return r.json(); }).then(function(j){ devoState._idx = j; return j; });
 }
+/* 개역개정은 두세 절을 한 문장으로 묶어 옮긴 곳에서 묶인 글을 첫 절에 두고 뒤 절을 비워 둔다(시 105:5-6, 시 92:1-3 등).
+   v절 글이 있고 바로 뒤 절들이 비어 있으면 그 끝 절 번호를 돌려준다 → 절 번호를 「5-6」처럼 보인다(2026-12-19).
+   장 끝의 빈 절(고후 13:14, 계 12:18 — 절 구분 차이)과 사본 생략(행 24:7, bookN 44)은 묶지 않고 숨긴다. */
+function vMergeEnd(verses, v, c, bookN){
+  var e = v;
+  while (e + 1 < verses.length && !String(verses[e] || '').trim() && !(bookN === 44 && c === 24 && e + 1 === 7)) e++;
+  return e;
+}
 function loadBook(n){
   if (devoState.bibleCache[n]) return Promise.resolve(devoState.bibleCache[n]);
   return fetch('bible/b' + ('0' + n).slice(-2) + '.json').then(function(r){ return r.json(); })
@@ -20920,7 +20929,9 @@ function renderScripture(range){
         var to = (c === range.c2) ? (range.wholeChapter ? verses.length : Math.min(range.v2, verses.length)) : verses.length;
         if (range.c1 !== range.c2) html += '<div class="cnt" style="margin:10px 0 6px">' + c + '장</div>';
         for (var v = from; v <= to; v++) {
-          html += '<div class="verse"><span class="vn">' + (range.c1 === range.c2 ? v : c + ':' + v) + '</span>' + esc(verses[v - 1] || '') + '</div>';
+          if (!String(verses[v - 1] || '').trim()) continue;   /* 묶인 절의 빈 뒤 절 · 절 구분 차이 · 사본 생략 */
+          var ve = vMergeEnd(verses, v, c, bk.n);
+          html += '<div class="verse"><span class="vn">' + (range.c1 === range.c2 ? v : c + ':' + v) + (ve > v ? '-' + ve : '') + '</span>' + esc(verses[v - 1] || '') + '</div>';
         }
       }
       return html;
@@ -24286,7 +24297,9 @@ async function scriptureArr(ref){
     var from = c === range.c1 ? range.v1 : 1;
     var to = c === range.c2 ? (range.wholeChapter ? verses.length : Math.min(range.v2, verses.length)) : verses.length;
     for (var v = from; v <= to; v++) {
-      arr.push({ v: first || v === 1 ? c + ':' + v : String(v), t: verses[v - 1] || '' });
+      if (!String(verses[v - 1] || '').trim()) continue;   /* 묶인 절의 빈 뒤 절 등은 건너뜀 */
+      var ve = vMergeEnd(verses, v, c, bk.n);
+      arr.push({ v: (first || v === 1 ? c + ':' + v : String(v)) + (ve > v ? '-' + ve : ''), t: verses[v - 1] || '' });
       first = false;
     }
   }
@@ -36270,7 +36283,9 @@ function devoVersesHtml(bk, p){
     var a = (c === p.c1) ? p.v1 : 1, b = (c === p.c2) ? Math.min(p.v2, vs.length) : vs.length;
     if (p.c1 !== p.c2) out.push('<div class="chh">' + c + '장</div>');
     for (var v = a; v <= b; v++){
-      var label = (p.c1 === p.c2) ? String(v) : (c + ':' + v);
+      if (!String(vs[v - 1] || '').trim()) continue;   /* 묶인 절의 빈 뒤 절 등은 건너뜀 */
+      var vme = vMergeEnd(vs, v, c, bk.n || (bk.abbr === '행' ? 44 : 0));
+      var label = ((p.c1 === p.c2) ? String(v) : (c + ':' + v)) + (vme > v ? '-' + vme : '');
       out.push('<div class="vs"><span class="vn">' + label + '</span>' + esc(vs[v - 1] || '') + '</div>');
     }
   }
@@ -39881,7 +39896,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v794';
+var APP_VER = 'v795';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면

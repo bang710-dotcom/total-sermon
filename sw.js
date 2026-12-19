@@ -1,5 +1,5 @@
 /* 토탈 설교 앱 — 오프라인 셸 캐시 */
-var CACHE = 'tsa-v794';         /* 앱 셸 — 버전마다 교체(index.html 등) */
+var CACHE = 'tsa-v795';         /* 앱 셸 — 버전마다 교체(index.html 등) */
 var CONTENT = 'tsa-content-v1';   /* 대용량 콘텐츠 — 버전 업에도 유지(매번 재다운로드 방지) */
 var ASSETS = ['./index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 /* ill-index(색인)·ill-story(전문 샤드, 해시 파일명=불변)도 콘텐츠 캐시 — v444 */
@@ -24,6 +24,11 @@ self.addEventListener('install', function (e) {
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
     return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== CONTENT; }).map(function (k) { return caches.delete(k); }));
+  }).then(function () {
+    /* v795: 개역개정 본문 바로잡음(창 29:28-29 · 시 105:5 · 단 3:9/3:19) — 콘텐츠 캐시의 옛 책 파일만 지워 다시 받게 한다 */
+    return caches.open(CONTENT).then(function (c) {
+      return Promise.all(['bible/b01.json', 'bible/b19.json', 'bible/b27.json', 'bible/nkrv-strong.json'].map(function (u) { return c.delete(u, { ignoreSearch: true }); }));
+    }).catch(function () {});
   }).then(function () { return self.clients.claim(); }));
 });
 /* v752: 페이지가 이 워커의 버전을 물으면 CACHE 이름으로 답한다(새 버전 알림을 띄울지 판단) */
