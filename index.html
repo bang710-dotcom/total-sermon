@@ -9360,11 +9360,27 @@ async function saiProbe(){
     if (probing && STUDY.tab === 'ai') studyRenderPane();        /* 저장본 없음 확인 → 생성 버튼 표시 */
   }
 }
+/* v796 [본문연구 정리 생성]·[↻ 다시 정리] 누른 즉시 표시 — 자료 십여 가지를 모은 뒤에야 AI 를 불러 「생성 중」이 몇 초 늦게 떴다.
+   구간 키마다 단계를 적어 두고 단추를 그 단계로 그린다(탭을 옮겼다 와서 창을 다시 그려도 그대로). */
+function studyAiGenBtn(cls, label){
+  var st = STUDY._aiGen && STUDY._aiGen[studyAiKey()];
+  return '<button class="' + cls + (st ? ' busy' : '') + '" id="stAiGen" type="button" data-lb="' + esc(label) + '"' + (st ? ' disabled' : '') + '>' + (st ? '<span class="spin"></span>' + esc(st) : esc(label)) + '</button>';
+}
+function studyAiGenStage(key, stage){
+  STUDY._aiGen = STUDY._aiGen || {};
+  if (stage) STUDY._aiGen[key] = stage; else delete STUDY._aiGen[key];
+  var b = $('#stAiGen'); if (!b || studyAiKey() !== key) return;
+  b.classList.toggle('busy', !!stage); b.disabled = !!stage;
+  b.innerHTML = stage ? '<span class="spin"></span>' + esc(stage) : esc(b.getAttribute('data-lb') || '');
+}
 async function studyAiSynth(){
   if (!aiKey()){ toast('설정에서 Claude API 키를 넣거나 브라우저 에이전트 모드를 켜야 AI 정리를 쓸 수 있습니다.'); return; }
   var R = STUDY.range; if (!R) return;
   var key = studyAiKey();
+  if (STUDY._aiGen && STUDY._aiGen[key]){ toast('이 본문은 이미 정리하고 있습니다.'); return; }
+  studyAiGenStage(key, '자료 모으는 중…');
   try {
+    await new Promise(function(r){ setTimeout(r, 30); });   /* 큰 자료를 읽느라 화면이 멈추기 전에 단추부터 그리게 */
     await studyLoad();
     var net = await studyLoadNet(R.idx).catch(function(){ return null; });
     var com = await studyLoadCom(R.idx).catch(function(){ return null; });
@@ -9408,6 +9424,7 @@ async function studyAiSynth(){
     };
     /* v690: 12000 → 32000 — Opus 5.5 는 생각 토큰도 한도에 든다. v688 근거 각주로 답이 길어지자 한도에서 잘렸고,
        aiJson 이 잘린 바깥 객체 대신 첫 배열(핵심원어)을 꺼내 그것이 정리로 저장돼 이전 정리까지 덮였다(2026-10-22 제보, 수 15:63). */
+    studyAiGenStage(key, '정리 생성 중…');
     var out = await callClaude(P_STUDYSYN, JSON.stringify(input), 32000, aiTick('본문연구 정리'));
     var _stop = callClaude.lastStop, _j0 = null;
     try { _j0 = aiJson(out); } catch (eJ){ _j0 = null; }
@@ -9416,11 +9433,13 @@ async function studyAiSynth(){
       : '정리 형식을 읽지 못했습니다 — 이전 정리는 그대로 두었습니다. 다시 시도해 주세요.');
     var _j = aiCiteVerify(_j0, input);   /* v688: 근거 각주의 원문 토막을 보낸 자료와 글자 대조 */
     studyAiSet(key, _j);             /* 로컬 저장 + 시트 동기화(다기기) */
+    studyAiGenStage(key, '');
     studyBibleAutoUpdate(R, _j);     /* 성경앱에 이미 보낸 노트면 새 정리로 덮어쓴다(v642) — 기다리지 않는다 */
     if (STUDY.tab === 'ai') studyRenderPane();
     await studyDeepAll(key, _j);     /* 핵심 원어 심층연구까지 이어서 일괄 생성·저장 */
     if (STUDY.tab === 'ai' && studyAiKey() === key) studyRenderPane();
   } catch (e){ toast('본문연구 정리 실패: ' + e.message); }
+  finally { studyAiGenStage(key, ''); }
 }
 /* "장:절" 또는 "책 장:절"에서 c*1000+v 정수 추출(첫 매치) */
 function stRefNum(s){ var m = String(s || '').match(/(\d+)\s*:\s*(\d+)/); return m ? (+m[1]) * 1000 + (+m[2]) : -1; }
@@ -10365,13 +10384,13 @@ function studyRenderPane(){
   }
   if (STUDY.tab === 'ai'){
     var j = studyAiGet(studyAiKey());
-    if (j){ pane.innerHTML = aiProvHtml(SAI[studyAiKey()]) + renderStudyAi(j) + '<div class="stPipe"><button class="btn mini stPipeCompose" type="button"><svg class=ico aria-hidden=true><use href=#i-edit></use></svg> 새 대지로 보내기</button><button class="btn sub mini stPipeCopy" type="button"><svg class=ico aria-hidden=true><use href=#i-clipboard></use></svg> 연구노트 복사</button><button class="btn sub mini stPipeBible" type="button"><svg class=ico aria-hidden=true><use href=#i-book></use></svg> <span class="lb">성경앱 노트로</span></button><button class="btn sub mini" id="stAiGen" type="button">↻ 다시 정리</button></div>'; studyPrefetchMemos(); aiProvNoteFill(); return; }
+    if (j){ pane.innerHTML = aiProvHtml(SAI[studyAiKey()]) + renderStudyAi(j) + '<div class="stPipe"><button class="btn mini stPipeCompose" type="button"><svg class=ico aria-hidden=true><use href=#i-edit></use></svg> 새 대지로 보내기</button><button class="btn sub mini stPipeCopy" type="button"><svg class=ico aria-hidden=true><use href=#i-clipboard></use></svg> 연구노트 복사</button><button class="btn sub mini stPipeBible" type="button"><svg class=ico aria-hidden=true><use href=#i-book></use></svg> <span class="lb">성경앱 노트로</span></button>' + studyAiGenBtn('btn sub mini', '↻ 다시 정리') + '</div>'; studyPrefetchMemos(); aiProvNoteFill(); return; }
     if (STUDY._aiProbing === studyAiKey()){   /* 저장본 확인 중 — 생성 버튼 대신 안내 */
       pane.innerHTML = '<div class="cnt">\ud83d\udcbe 저장된 본문연구 정리를 불러오는 중\u2026</div>';
       return;
     }
     pane.innerHTML = '<div class="cnt" style="margin-bottom:10px">원어·NET 번역노트·호크마 주석을 근거로 Opus가 <b>깊이 팔 핵심 원어·1차 독자 정황·책 전체에서의 구조적 의미·앞뒤 내용과의 관계·본문 구조·클라이맥스 절</b>을 정리합니다. (설정에 API 키 또는 브라우저 에이전트 모드 필요)</div>'
-      + '<button class="btn" id="stAiGen" type="button">본문연구 정리 생성</button>'
+      + studyAiGenBtn('btn', '본문연구 정리 생성')
       + '<div class="cnt" style="margin-top:10px">성경앱 주석 창 「AI 정리」에서 같은 범위를 이미 정리했다면 시트에서 받아 여기 그대로 보입니다(두 앱이 한 기록을 함께 씁니다).</div>';
     return;
   }
@@ -39896,7 +39915,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v795';
+var APP_VER = 'v796';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
