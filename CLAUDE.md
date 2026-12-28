@@ -31,8 +31,13 @@
 - 코드 변경은 **파일 편집(Read/Write/Edit)만** 한다. 커밋·푸시는 **워처에 맡긴다.** 굳이 즉시 올려야 하면 *사용자에게* 수동 `git add/commit/push`를 안내한다(에이전트가 샌드박스에서 직접 돌리지 않는다).
 - **에이전트는 이 저장소에서 git 명령(`status`/`add`/`commit`/`reset`/`rev-list`/`fetch` 등 인덱스·refs를 건드리는 것)을 샌드박스 bash로 실행하지 않는다.** 이유: 워처와 동시에 실행되면 인덱스 잠금 충돌이 나고, 샌드박스↔맥 마운트가 파일 삭제(unlink)를 막아 `git`이 자기 `.git/index.lock`을 못 지운다 → **고아 잠금이 남아 워처의 자동 커밋이 영구히 멈춘다.**
 - 배포 반영 여부·버전 확인은 git 대신 **파일 내용으로** 확인한다(예: `grep "var APP_VER" index.html`, 코드 식별자 grep, 파일 diff). 원격 상태가 정말 필요하면 사용자에게 물어본다.
+- **배포 전 검사(2026-12-28):** 워처는 커밋 직전에, GitHub 는 사이트에 올리기 직전에 `.github/ts-deploy-check.py` 로 깨진 파일(잘림·문법·아직 없는 함수·버전 불일치·JSON·예화 조각)을 본다. 깨졌으면 올리지 않고 작업 파일은 그대로 둔다 — **파일만 고치면 다음 회차에 저절로 올라간다.** 나눠 고칠 때는 함수 정의를 먼저 넣고 부르는 줄을 나중에 넣는다.
 
-**증상과 복구:** 변경이 origin에 안 올라가고 자동 푸시가 멈춘 듯하면 십중팔구 **stale `.git/index.lock`**이다. 맥 터미널에서 `rm -f .git/index.lock` 한 번이면 워처가 재개된다. (이 잠금 파일 자체는 정상이며 평소엔 git이 만들고 즉시 지운다 — 워처 단독 동작 시엔 문제 없음. 고아 잠금은 에이전트가 샌드박스 git을 끼어 돌렸을 때만 발생했다.)
+**증상과 복구:** 변경이 안 올라가면 먼저 `tail -20 /tmp/totalsermon_autosync.log` 를 본다.
+- 「⛔ 배포 보류」 — 적힌 까닭대로 파일을 고친다(까닭 전체는 `~/Developer/.ts-sync-hold`). 규칙이 틀렸으면 `.github/ts-deploy-check.py` 를 고친다.
+- 「합치다 만 상태」 — 두 맥이 같은 줄을 고쳐 rebase 가 멈춘 것. 목사님이 맡기신 **이때만 git 을 쓴다**(워처는 이 상태에서 손대지 않는다): 파일의 `<<<<<<<` 표시를 정리 → `git add -A && GIT_EDITOR=true git rebase --continue` → `smoke.sh`.
+- 「lock 존재 — skip」이 이어짐 — stale `.git/index.lock`. 맥 터미널에서 `rm -f .git/index.lock` 한 번이면 워처가 재개된다(평소의 잠금은 git 이 만들고 즉시 지운다. 고아 잠금은 에이전트가 샌드박스 git 을 끼어 돌렸을 때만 생겼다).
+- 맥은 pushed 인데 사이트가 옛 판 — GitHub 쪽이다: `gh run list -R bang710-dotcom/total-sermon`. 실패한 단계가 「배포 전 검사」면 파일 문제, 「Deploy to GitHub Pages」면 GitHub 탓이니 목사님 확인 후 `gh workflow run static.yml -R bang710-dotcom/total-sermon --ref main`.
 
 ## 기능별 작업 기록 → `작업기록.md`
 
@@ -155,3 +160,4 @@
 - 본문연구 정리 생성 단추 = 누른 즉시 「자료 모으는 중…」 — v796 (2026-12-25 목사님 요청)
 - Ask 대화를 사무실 맥·집 맥북이 함께 쓰기 — 맥 앱 1.16.0 (2026-12-26 목사님 요청)
 - Google 구독 그림 한도가 차면 Nano Banana 로 이어 그리기 · 대지·적용 컷 = 알아볼 수 있는 사물·풍경 하나 — v797 · 맥 앱 1.17.0 (2026-12-26 목사님 요청)
+- 배포 전 검사 — 깨진 파일이면 자동 배포를 멈추고 알림 (2026-12-28 목사님 요청)
