@@ -24,7 +24,7 @@ jobs:
   deploy:
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.second.outputs.page_url || steps.third.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -41,6 +41,28 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: '.'
+      # GitHub 쪽 문제로 실패하면 잠시 뒤 다시 올린다(두 번까지). 다시 하지 않으면 다음 push 까지 사이트가 옛 판에 머문다.
+      # 2026-11~12월에 100번 중 18번 실패했고, 대부분은 방금 올린 묶음을 GitHub 가 아직 못 찾은 것(「No artifacts named …」)이었다
+      # — 알려진 문제: https://github.com/actions/deploy-pages/issues/451
+      # 세 번 다 실패하면 Actions 화면에서 Re-run 말고 Run workflow 로 새로 돌린다(Re-run 은 묶음이 둘이 되어 또 실패한다).
       - name: Deploy to GitHub Pages
         id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-retry-test   # 재시도 시험용 — 곧 지운다
+      - name: 20초 쉬기
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 20
+      - name: Deploy to GitHub Pages (2번째)
+        id: second
+        if: steps.deployment.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - name: 3분 쉬기
+        if: steps.second.outcome == 'failure'
+        run: sleep 180
+      - name: Deploy to GitHub Pages (3번째)
+        id: third
+        if: steps.second.outcome == 'failure'
         uses: actions/deploy-pages@v4
