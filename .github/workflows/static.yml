@@ -49,8 +49,6 @@ jobs:
         id: deployment
         continue-on-error: true
         uses: actions/deploy-pages@v4
-        with:
-          artifact_name: github-pages-retry-test   # 재시도 시험용 — 곧 지운다
       - name: 20초 쉬기
         if: steps.deployment.outcome == 'failure'
         run: sleep 20

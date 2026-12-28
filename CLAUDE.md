@@ -37,7 +37,7 @@
 - 「⛔ 배포 보류」 — 적힌 까닭대로 파일을 고친다(까닭 전체는 `~/Developer/.ts-sync-hold`). 규칙이 틀렸으면 `.github/ts-deploy-check.py` 를 고친다.
 - 「합치다 만 상태」 — 두 맥이 같은 줄을 고쳐 rebase 가 멈춘 것. 목사님이 맡기신 **이때만 git 을 쓴다**(워처는 이 상태에서 손대지 않는다): 파일의 `<<<<<<<` 표시를 정리 → `git add -A && GIT_EDITOR=true git rebase --continue` → `smoke.sh`.
 - 「lock 존재 — skip」이 이어짐 — stale `.git/index.lock`. 맥 터미널에서 `rm -f .git/index.lock` 한 번이면 워처가 재개된다(평소의 잠금은 git 이 만들고 즉시 지운다. 고아 잠금은 에이전트가 샌드박스 git 을 끼어 돌렸을 때만 생겼다).
-- 맥은 pushed 인데 사이트가 옛 판 — GitHub 쪽이다: `gh run list -R bang710-dotcom/total-sermon`. 실패한 단계가 「배포 전 검사」면 파일 문제, 「Deploy to GitHub Pages」면 GitHub 탓이니 목사님 확인 후 `gh workflow run static.yml -R bang710-dotcom/total-sermon --ref main`.
+- 맥은 pushed 인데 사이트가 옛 판 — GitHub 쪽이다: `gh run list -R bang710-dotcom/total-sermon`. 실패한 단계가 「배포 전 검사」면 파일 문제, 「Deploy to GitHub Pages (3번째)」면 GitHub 탓(세 번까지 저절로 다시 한 뒤다)이니 목사님 확인 후 `gh workflow run static.yml -R bang710-dotcom/total-sermon --ref main`(Re-run 은 또 실패한다).
 
 ## 기능별 작업 기록 → `작업기록.md`
 
