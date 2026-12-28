@@ -5258,6 +5258,13 @@ function sermonVerify(id){
   var s = findSermon(id); if (!s) return Promise.resolve();
   return api({ action: 'open', id: id, have: String(s._txtAt || '') }).then(function(d){
     if (!d || !d.ID) return;   /* 행이 없다(다른 기기에서 삭제?) — 다음 동기화의 삭제 처리에 맡긴다 */
+    /* v805: 연 뒤로 아무도 저장하지 않았는데(수정일 같음) 상태만 다르면, 이 기기가 화면에서만 바꿔 둔 것이다(지난 [완료] → [설교함]).
+       v803 까지 바꿔 둔 행에는 _st0 이 없어 다른 기기가 고친 상태로 보였다 — 시트의 값을 지문으로 삼고 내가 고친 칸으로 친다 */
+    var B = state._bufBase;
+    if (B && B.id === String(id) && String(state.editing || '') === String(id) && d['상태'] != null &&
+        String(d['수정일'] || '') === String(state._bufMod || '') && cellHash_(d['상태']) !== B.h['상태']) {
+      B.h['상태'] = cellHash_(d['상태']); B.own = (B.own || []).concat('상태');
+    }
     openMerge_(d);
     try { reconcileCleanDraftWithSheet(); } catch (e) {}
   }).catch(function(){});
@@ -40467,7 +40474,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v804';
+var APP_VER = 'v805';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
