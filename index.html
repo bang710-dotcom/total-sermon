@@ -39980,7 +39980,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v800';
+var APP_VER = 'v801';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
@@ -42780,6 +42780,7 @@ function occKnobPaint(){
     if (cur.trim()) out.push(cur.trim());
     return out;
   }
+  function docEmW(t){ var w = 0; for (var i = 0; i < t.length; i++) w += t.charCodeAt(i) > 0x2e7f ? 1 : (t.charAt(i) === ' ' ? 0.3 : 0.56); return w; }   /* 글자 폭(em) 어림 */
   function docHtmlBlocks(title, blocks){
     var out = [];
     function inl(s){ return docRuns(s).map(function(r){ var t = esc(r[1]); return r[0] ? '<b>' + t + '</b>' : t; }).join(''); }
@@ -42794,8 +42795,10 @@ function occKnobPaint(){
       if (b.t === 'table'){
         var nc = Math.max.apply(null, b.rows.map(function(r){ return r.length; })), wts = [];
         for (var c = 0; c < nc; c++) wts.push(Math.max(3, Math.min(40, Math.max.apply(null, b.rows.map(function(r){ return docTextOf(r[c] || '').length; })))));
-        /* v798 짧은 칸(8자까지)은 한 줄에 들어갈 폭을 지켜 준다 — 「선택지」가 한 글자씩 꺾였다. 짧은 칸이 많아 표가 넘칠 때는 예전처럼 */
-        var mins = wts.map(function(n){ return n <= 8 ? n + 1.3 : 0; }), fit = mins.reduce(function(a, n){ return a + n; }, 0) <= 30;
+        /* v798 짧은 칸(8자 폭까지)은 한 줄에 들어갈 폭을 지켜 준다 — 「선택지」가 한 글자씩 꺾였다. 짧은 칸이 많아 표가 넘칠 때는 예전처럼.
+           v801 글자 수가 아니라 글자 폭(숫자·영문은 반 폭)으로 잰다 — 「삼상 1:9-18」(9자, 폭은 6자쯤)이 붙임표에서 꺾였다 */
+        var mins = []; for (var c2 = 0; c2 < nc; c2++) { var em = Math.max.apply(null, b.rows.map(function(r){ return docEmW(docTextOf(r[c2] || '')); })); mins.push(em <= 8 ? Math.round((em + 1.3) * 10) / 10 : 0); }
+        var fit = mins.reduce(function(a, n){ return a + n; }, 0) <= 30;
         b.rows.forEach(function(r, k2){
           var cls = 'dp-tr' + (k2 === 0 ? ' first' : '') + (k2 === b.rows.length - 1 ? ' last' : '') + (b.head && k2 === 0 ? ' head' : '');
           var cells = ''; for (var c3 = 0; c3 < nc; c3++) cells += '<div style="flex:' + wts[c3] + ' 1 0' + (fit && mins[c3] ? ';min-width:' + mins[c3] + 'em' : '') + '">' + inl(r[c3] || '') + '</div>';
