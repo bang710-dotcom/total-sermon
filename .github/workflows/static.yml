@@ -29,6 +29,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      # 깨진 파일이면 여기서 멈춘다 — 사이트는 직전 판 그대로다. 맥의 자동 배포(ts-sync.sh)도 커밋 전에 같은 검사를 한다.
+      # 코드 3(러너에 node 가 없어 문법만 못 봄)은 통과시킨다.
+      - name: 배포 전 검사
+        run: python3 .github/ts-deploy-check.py . || [ $? -eq 3 ]
       - name: Setup Pages
         uses: actions/configure-pages@v5
         with:
