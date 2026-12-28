@@ -24794,17 +24794,16 @@ function _nfcIncl(hay, needle){
 }
 async function saveBlobToResults(blob, fname, T){   /* v766 T = 무인 작업(TSA_TASKS) */
   /* 폴더가 연결되지 않은 브라우저(에이전트 브라우저·아이패드)에서는 다운로드로 내려 준다 (v498) */
-  if (!canFolderSave()){
+  if (!canFolderSave() || !await xPermSave(fname, T)){   /* v798 권한을 못 물으면 만든 것을 버리지 않는다 */
     if (T) throw T.fail('no_folder', '결과함 폴더(claude-exchange)가 연결돼 있지 않습니다');   /* v766 무인 작업은 조용히 다운로드로 빠지지 않는다 */
     try {
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = fname; a.click();
       setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
-      toast('폴더가 연결되지 않아 파일로 내려받았습니다 — ' + fname);
+      toast((canFolderSave() ? '' : '폴더가 연결되지 않아 ') + '파일로 내려받았습니다 — ' + fname);
       return;
     } catch (e) { throw new Error('저장 실패(폴더 미연결·다운로드 불가): ' + e.message); }
   }
-  await xPerm();
   var dir = await resultsTodayDir();
   var fh = await dir.getFileHandle(fname, { create: true });
   var w = await fh.createWritable(); await w.write(blob); await w.close();
@@ -29080,6 +29079,7 @@ async function lbtPrepRun(tid){
   if (typeof window.tsaDocMake !== 'function') { toast('PDF 만들기를 불러오지 못했습니다 — 새로 고친 뒤 다시 눌러 주세요.'); return; }
   _lbtPrepBusy = true;
   try {
+    await ensureReqPerms('결과함');   /* v798 누른 순간에 폴더 권한부터 — 조판이 끝난 뒤에는 브라우저가 묻지 못한다 */
     var withGbs = lbtGbsOk(hit.w);
     if (!withGbs || lbtGbsStale(hit.w)) {
       var ch = await uiChoose(withGbs ? '이 주의 GBS 질문은 주제(가제·질문)를 바꾸기 전에 만든 것입니다.' : '이 주의 GBS 질문이 아직 없습니다.',
@@ -29415,6 +29415,7 @@ async function ltcwwRun(tid, act){
   var hd = lbtYWeek(tid); if (!hd || !hd.w.d) { toast('확정한 계획에서 이 주를 찾지 못했습니다.'); return; }
   var w = hd.w, t = act === 'tsv' ? w.ltcT : act;
   if (!LTCWW_TYPES[t]) { toast('먼저 교안 유형을 골라 한 번 만드세요.'); return; }
+  await ensureReqPerms('LTC교재');   /* v798 누른 순간에 폴더 권한부터 — 교안을 만드는 몇 분 뒤에는 브라우저가 묻지 못한다 */
   var changed = act !== 'tsv' && w.ltcT !== t;
   if (changed) { w.ltcT = t; lbtSaveNow(); }   /* 화면은 끝난 뒤 다시 그린다 — 작업 중에 그리면 「만드는 중」 단추가 새 단추로 바뀌어 두 번 눌린다 */
   try {
@@ -29599,6 +29600,15 @@ function permFor(h, guide){
   });
 }
 function xPerm(){ return permFor(xHandle, '클로드 연동 폴더를 먼저 지정해 주세요 (작성 탭 하단 또는 설정).'); }
+/* v798 다 만든 뒤의 권한 — 브라우저는 단추를 누른 지 5초쯤 지나면 권한 창을 띄워 주지 않는다(SecurityError). 만든 것을 버리지 않게
+   한 번 눌러 달라고 하고 그 눌림으로 권한을 받는다. true = 폴더에 저장, false = 내려받기. 맥 앱은 권한이 늘 있고, 무인 작업(T)은 묻지 않는다 */
+function xPermSave(fname, T){
+  return xPerm().then(function(){ return true; }, function(e){
+    if (!e || T || e.name !== 'SecurityError') throw e;
+    return uiConfirm('만든 것을 결과함 폴더에 넣으려면 [저장]을 눌러 주세요.\n(브라우저가 폴더 권한을 물으면 허용해 주세요)\n\n' + fname, { okText: '저장', cancelText: '내려받기' })
+      .then(function(ok){ return ok ? xPerm().then(function(){ return true; }) : false; });
+  });
+}
 function writeRequestFile(type, meta){
   var d = new Date();
   function p2(n){ return ('0' + n).slice(-2); }
@@ -30499,7 +30509,7 @@ async function ensureReqPerms(type){
     var hs = [];
     if (type === 'LTC교재' || type === '리더스앱업로드') { if (ltcHandle) hs.push(ltcHandle); if (dirHandle) hs.push(dirHandle); }
     else if (type === '카드원고' || type === '원고작성') { if (dirHandle) hs.push(dirHandle); }
-    else if (type === '이미지생성' || type === '이미지프롬프트') { if (xHandle) hs.push(xHandle); }
+    else if (type === '이미지생성' || type === '이미지프롬프트' || type === '결과함') { if (xHandle) hs.push(xHandle); }
     for (var i = 0; i < hs.length; i++){
       if (await hs[i].queryPermission({ mode: 'readwrite' }) !== 'granted') await hs[i].requestPermission({ mode: 'readwrite' });
     }
@@ -39949,7 +39959,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v797';
+var APP_VER = 'v798';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
@@ -42763,9 +42773,11 @@ function occKnobPaint(){
       if (b.t === 'table'){
         var nc = Math.max.apply(null, b.rows.map(function(r){ return r.length; })), wts = [];
         for (var c = 0; c < nc; c++) wts.push(Math.max(3, Math.min(40, Math.max.apply(null, b.rows.map(function(r){ return docTextOf(r[c] || '').length; })))));
+        /* v798 짧은 칸(8자까지)은 한 줄에 들어갈 폭을 지켜 준다 — 「선택지」가 한 글자씩 꺾였다. 짧은 칸이 많아 표가 넘칠 때는 예전처럼 */
+        var mins = wts.map(function(n){ return n <= 8 ? n + 1.3 : 0; }), fit = mins.reduce(function(a, n){ return a + n; }, 0) <= 30;
         b.rows.forEach(function(r, k2){
           var cls = 'dp-tr' + (k2 === 0 ? ' first' : '') + (k2 === b.rows.length - 1 ? ' last' : '') + (b.head && k2 === 0 ? ' head' : '');
-          var cells = ''; for (var c3 = 0; c3 < nc; c3++) cells += '<div style="flex:' + wts[c3] + ' 1 0">' + inl(r[c3] || '') + '</div>';
+          var cells = ''; for (var c3 = 0; c3 < nc; c3++) cells += '<div style="flex:' + wts[c3] + ' 1 0' + (fit && mins[c3] ? ';min-width:' + mins[c3] + 'em' : '') + '">' + inl(r[c3] || '') + '</div>';
           out.push('<div class="' + cls + '">' + cells + '</div>');
         });
         return;
