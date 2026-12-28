@@ -29280,7 +29280,7 @@ function ltcwwBuild(t, j, x){
     { t: '질문 펼치기 · 10분', it: [{ box: '이런 말, 들어 본 적 있나요?', lines: j.voices.map(function(v){ return '“' + v.replace(/^["“”']+|["“”']+$/g, '') + '”'; }) }, { share: j.voicesShare }] },
     { t: '성경이 주는 단서 · 15분', it: [{ p: '이번 주일의 질문과 함께 읽어 볼 본문입니다. 본문을 함께 읽고 아래 물음에 답해 봅니다.' }]
       .concat(j.clues.map(function(c){ return { box: c.ref, lines: [c.q] }; })) },
-    { t: '생각 모으기 · 10분', it: qs(j.gather).concat([{ box: '주일 설교에서 확인할 것', lines: ['오늘 나의 잠정 답: ' + LTCWW_LINE, '설교에서 들어 볼 것: ' + LTCWW_LINE] }]) }
+    { t: '생각 모으기 · 10분', it: [{ p: '첫 질문은 두세 사람의 생각을 듣고, 둘째 질문은 시간이 남으면 다룹니다. 셋째 질문은 한 사람이 한 문장씩 답하고, 끝나기 2분 전에 아래 두 줄을 각자 적습니다.' }].concat(qs(j.gather)).concat([{ box: '주일 설교에서 확인할 것', lines: ['오늘 나의 잠정 답: ' + LTCWW_LINE, '설교에서 들어 볼 것: ' + LTCWW_LINE] }]) }
   ];
   if (t === 'C') S = [
     { t: (KN[n] ? KN[n] + ' 날의 묵상, ' + KN[n] + ' 개의 물음' : '한 주의 묵상과 물음') + ' · 30분', it: [{ p: '날마다 그날의 묵상이 주일의 질문에 던지는 물음을 하나씩 적었습니다. 가장 마음에 남은 날을 하나 골라 그 물음에 내 묵상으로 대답해 봅니다. 같은 날을 고른 사람은 이어서 나눕니다. 모든 날이 다 나오지 않아도 괜찮고, 그날 묵상을 거른 사람은 그 자리에서 본문을 읽고 함께합니다.' }]
@@ -39980,7 +39980,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v799';
+var APP_VER = 'v800';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
