@@ -4280,6 +4280,7 @@ function _maybeFlagConflict(incomingRow, baseRow){
     if (!incomingRow) return;
     var base = baseRow || (state.data.sermons || []).filter(function(r){ return String(r['ID']) === String(incomingRow['ID']); })[0];
     if (!base) return;
+    if (srvCap('merge') && state._bufBase && state._bufBase.id === String(incomingRow['ID']) && savedForm_()) { clashCheck_(incomingRow); return; }   /* v804: 시각이 아니라 같은 칸을 둘 다 고쳤는지로 */
     var _im = String(incomingRow['수정일'] || ''), _bm = String(base['수정일'] || '');
     var _sigEq = _rowContentSig(incomingRow) === _rowContentSig(base);
     /* 복원된 초안으로 편집 중일 때: 목록 필드가 모두 같아도(=원고 본문만 변경) 초안 기준 시점(_draftBaseMod)보다
@@ -4337,6 +4338,122 @@ function heldApply(force){
   if (changed) heldSave();
   return changed;
 }
+/* ══ v804 항목별로 합치기 (2026-12-29 목사님 요청 「동기화 손보기」) — Code.gs caps 'fm'·'merge' 의 짝 ══
+   예전에는 ① 파일맵을 통째로 써서 다른 기기가 넣은 키를 지웠고 ② 「수정일」로 충돌을 판단해, 요약본·교재만 만들어도 「다른 기기에서 수정」이
+   뜨고 같은 1분 안의 저장은 놓쳤다. 이제 작성창이 바탕으로 한 시트 칸들의 지문(state._bufBase)을 들고 있다가 저장할 때 함께 보낸다.
+   시트(mergePlan_)는 다른 기기만 고친 칸은 살리고, 같은 칸을 둘 다 고쳤을 때만 쓰지 않고 돌려준다.
+   · 다른 기기가 고침 = 지금 시트 칸의 지문 ≠ _bufBase   · 내가 고침 = 지금 작성창 값 ≠ savedSig(열거나 저장한 때의 작성창 값)
+   · 원고텍스트·대지·예화·원고유형은 한 덩어리(대지·예화는 원고에서 뽑은 값이라 따로 섞으면 어긋난다)
+   옛 Code.gs(caps 없음)이거나 지문을 모르면(옛 초안 등) 예전 방식 그대로다.
+   ★ 설교 행을 고치는 길은 셋 — [저장] 계열 = mergeStamp_(doSaveCompose · composeAutoSubmit_) · 칸 몇 개 = rowPostOwn_ · 파일맵 = setSermonFileMap(Multi).
+     새 기능도 이 셋 가운데 하나를 쓸 것(apiPost 로 바로 쓰면 지문이 옮겨지지 않는다). 시리즈 확정·상태 일괄 승격은 여러 행을 한꺼번에 고쳐 따로 둔다 —
+     칸 단위로 쓰므로 작성창에 열린 설교면 다음 [저장]에서 시트가 합친다. */
+/* ⚠ Code.gs 의 cellHash_ 와 글자 하나까지 같은 계산이어야 한다 */
+function cellHash_(v){
+  var t = String(v == null ? '' : v).replace(/\r/g, ''), h = 5381;
+  for (var i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0;
+  return t.length.toString(36) + '.' + (h >>> 0).toString(36);
+}
+var BUF_DOC = ['원고텍스트', '대지', '예화', '원고유형'], BUF_BIG = ['원고텍스트', '카드원고', '프롬프터원고'];
+function bufCells_(){ return Object.keys(C_META).concat(BUF_DOC, ['카드원고', '프롬프터원고']); }
+/* 시트 행 → 지문. 본문 칸들은 본문을 받아 둔 행(_txt)일 때만 — 목록 행에는 빈 값으로 실린다.
+   own = 이 기기가 화면에서만 바꿔 둔 칸(지난 [완료] → [설교함] 등, _st0 = 시트의 원래 값) — 내가 고친 칸으로 친다 */
+function bufBaseOf_(row){
+  if (!row || row['ID'] == null) return null;
+  var h = {}, own = [];
+  bufCells_().forEach(function(f){
+    if (row[f] === undefined || (BUF_BIG.indexOf(f) >= 0 && !row._txt)) return;
+    if (f === '상태' && row._st0 != null && row._st0 !== row[f]) { h[f] = cellHash_(row._st0); own.push(f); }
+    else h[f] = cellHash_(row[f]);
+  });
+  return { id: String(row['ID']), h: h, own: own };
+}
+/* 저장(또는 대기열 보관)한 뒤의 지문 = 보낸 값. kept(시트가 살린 다른 기기 칸)는 작성창에 넣은 메타 칸만 새 값으로 —
+   원고처럼 아직 작성창에 없는 것은 옛 지문을 두어, 다음 저장에서도 다른 기기 것으로 본다 */
+function bufBaseSaved_(id, data, cas){
+  if (!id || !data) return;
+  var B = state._bufBase, old = B && B.id === String(id) ? B.h : null, kept = (cas && cas.kept) || [], h = {};
+  bufCells_().forEach(function(f){
+    if (kept.indexOf(f) >= 0) { if (C_META[f]) h[f] = cellHash_(cas.row[f]); else if (old && old[f] !== undefined) h[f] = old[f]; }
+    else if (data[f] != null) h[f] = cellHash_(data[f]);
+    else if (old) { if (old[f] !== undefined) h[f] = old[f]; }
+    else h[f] = cellHash_('');   /* 방금 새로 만든 행 — 보내지 않은 칸은 비어 있다 */
+  });
+  state._bufBase = { id: String(id), h: h, own: [] };
+}
+/* savedSig(열거나 저장한 때의 collectCompose) → 객체. 뒤에 붙는 서론 제목(v580)은 떼고 읽는다 */
+var SIG_INTRO = '\u0001서론제목:';
+function savedForm_(){ try { return JSON.parse(String(state.savedSig || '').split(SIG_INTRO)[0]) || null; } catch (e) { return null; } }
+/* 열거나 저장한 뒤 이 작성창에서 고친 칸들. 알 수 없으면 null */
+function composeMine_(data){
+  var s = savedForm_(); if (!s) return null;
+  return bufCells_().filter(function(f){ return data[f] !== undefined && String(data[f] == null ? '' : data[f]) !== String(s[f] == null ? '' : s[f]); });
+}
+/* 저장 요청에 지문과 내가 고친 칸을 싣는다. 실었으면 true(아니면 호출부가 예전 방식으로) */
+function mergeStamp_(body, id){
+  var B = state._bufBase, mine;
+  if (!srvCap('merge') || !B || B.id !== String(id) || !(mine = composeMine_(body.data))) return false;
+  body._cas = 1; body._base = String(state._draftBaseMod || state._bufMod || '');
+  body._b = B.h; body._m = mine.concat(B.own || []);
+  return true;
+}
+/* 시트 행(row)과 작성창이 같은 칸을 서로 다르게 고쳤는가 → 겹친 칸들 */
+function composeClash_(row){
+  var B = state._bufBase, d = collectCompose(), mine = composeMine_(d) || [], out = [], done = {};
+  function theirs(f){
+    if (row[f] === undefined || d[f] === undefined || B.h[f] === undefined || (BUF_BIG.indexOf(f) >= 0 && !row._txt)) return false;
+    return String(row[f]).replace(/\r/g, '') !== String(d[f]).replace(/\r/g, '') && cellHash_(row[f]) !== B.h[f];
+  }
+  bufCells_().forEach(function(f){
+    if (done[f]) return;
+    var u = BUF_DOC.indexOf(f) >= 0 ? BUF_DOC : [f];
+    u.forEach(function(x){ done[x] = 1; });
+    if (u.some(theirs) && u.some(function(x){ return mine.indexOf(x) >= 0; })) out.push(u[0]);
+  });
+  return out;
+}
+function cellNames_(L){
+  var seen = {};
+  return (L || []).map(function(f){ return BUF_DOC.indexOf(f) >= 0 ? '원고' : f === '프롬프터원고' ? '프롬프터 원고' : f; })
+    .filter(function(n){ if (seen[n]) return false; seen[n] = 1; return true; }).join('·');
+}
+/* 고치는 중인 설교의 새 행이 동기화로 들어왔을 때 — 목록 행에는 원고 본문이 없어, 한 번 열어 보고(open) 겹칠 때만 알린다 */
+var _clashSeen = '';
+function clashCheck_(row){
+  var id = String(row['ID']), mod = String(row['수정일'] || '');
+  function judge(r){
+    try {
+      if (String(state.editing || '') !== id || !state._bufBase || state._bufBase.id !== id) return;
+      var L = composeClash_(r);
+      if (!L.length) {
+        if (state.remoteConflict && String(state.remoteConflict['ID']) === id) { state.remoteConflict = null; updateComposeBadge(); }
+        return;
+      }
+      var isNew = !state.remoteConflict || String(state.remoteConflict['ID']) !== id;
+      state.remoteConflict = r; updateComposeBadge();
+      if (isNew) toast('다른 기기에서도 이 설교의 ' + cellNames_(L) + ' 부분을 고쳤습니다 — 저장할 때 어떻게 할지 여쭙겠습니다.');
+    } catch (e) {}
+  }
+  if (row._txt) { judge(row); return; }
+  if (_clashSeen === id + '|' + mod) return;
+  _clashSeen = id + '|' + mod;
+  api({ action: 'open', id: id }).then(function(r){ if (r && r['ID']) { r._txt = true; judge(r); } }).catch(function(){ _clashSeen = ''; });   /* 확인하지 못해도 저장할 때 시트가 가린다 */
+}
+/* 시트가 살린 다른 기기 칸(kept)을 작성창에도 넣는다 — 메타 칸은 그 칸만, 원고·카드원고·프롬프터는 고치지 않은 작성창이면 새로 연다 */
+function keptIntoCompose_(id, cas){
+  var kept = cas.kept || [], row = cas.row || {}, sv = savedForm_(), tail = String(state.savedSig || '').split(SIG_INTRO)[1];
+  if (!kept.length || !sv || String(state.editing || '') !== String(id)) return;
+  kept.forEach(function(f){
+    var el = C_META[f] && $('#' + C_META[f]); if (!el) return;
+    if (el.value.trim() === String(sv[f] == null ? '' : sv[f])) el.value = f === '시리즈' ? seriesShown(row[f]) : String(row[f] == null ? '' : row[f]);
+    sv[f] = el.value.trim();
+  });
+  state.savedSig = JSON.stringify(sv) + (tail != null ? SIG_INTRO + tail : '');
+  var docs = kept.some(function(f){ return !C_META[f]; });
+  if (docs && !composeDirty()) { histSnap('다른 기기에서 고친 원고를 받기 전'); editSermonFill(id, true); }
+  updateComposeBadge();
+  toast('저장했습니다. 다른 기기에서 고친 ' + cellNames_(kept) + '도 그대로 남겼습니다.');
+}
 /* ── v775 파일맵 쓰기 보호 (2026-11-25 목사님 제보 「LTC 교재를 만들었는데 주보 공유에서 GBS 질문이 없다고 한다」) ──
    파일맵은 칸 하나에 JSON 통째로 오간다. 이 기기가 키를 넣고(예: 교재 데이터 ltcData) 시트로 보내는 사이, 그 쓰기보다 먼저 시트를 읽은
    동기화 응답이 도착하면 옛 파일맵이 로컬 행을 통째로 바꿔 방금 넣은 키가 사라졌다. 그 뒤 다른 키를 하나 더 쓰면(교재 경로 ltc·결단찬양 hymn)
@@ -4372,15 +4489,34 @@ function fmSend_(id, s, keys){
   fmPendNote_(id, keys);
   var st = state.settings || {};
   if (!st.url || !st.token) return;
+  /* v804: 새 Code.gs 면 고친 키만 보낸다(_fm, null = 지움) — 다른 기기가 넣은 키를 지우지 않는다.
+     대기열에 남은 같은 설교의 파일맵 전송은 그 키들을 이번 것에 얹고 뺀다(늦게 보내진 옛 판이 새 값을 되돌리지 않게) */
+  var patch = srvCap('fm') ? {} : null, now = fmOf(s);
+  if (patch) Object.keys(keys || {}).forEach(function(k){ patch[k] = keys[k] === undefined ? null : keys[k]; });
+  function carry(o){ if (patch) Object.keys(o || {}).forEach(function(k){ if (!(k in patch)) patch[k] = now[k] === undefined ? null : now[k]; }); }
   var q = state.queue || [], cut = false;
   for (var i = q.length - 1; i >= 0; i--) {
     var b = q[i];
     if (b && b.action === 'update' && b.sheet === 'sermons' && b.data && String(b.data.ID) === String(id) &&
-        Object.keys(b.data).every(function(k){ return k === 'ID' || k === '파일맵'; })) { q.splice(i, 1); cut = true; }
+        Object.keys(b.data).every(function(k){ return k === 'ID' || k === '파일맵'; })) {
+      if (b._fm) carry(b._fm); else if (b.data['파일맵']) carry(fmOf(b.data));
+      q.splice(i, 1); cut = true;
+    }
   }
   if (cut) save(LS.queue, q);
   function fail(e){ toast('설교 기록(파일맵)을 시트에 저장하지 못했습니다 — ' + ((e && e.message) || e)); }
-  rowPostOwn_(id, { ID: id, '파일맵': s['파일맵'] }).then(null, fail);   /* v777 */
+  rowPostOwn_(id, patch ? { ID: id } : { ID: id, '파일맵': s['파일맵'] }, patch).then(null, fail);   /* v777 */
+}
+/* v804 파일맵 키만 보낸 요청(_fm)의 응답 — 시트가 합친 파일맵(다른 기기 키 포함)을 이 기기 행에 받는다.
+   받아들였다는 표시(fm)가 없으면 시트가 옛 Code.gs 로 돌아간 것이다: 그대로 두면 조용히 사라지므로 통째로 다시 보낸다 */
+function fmAck_(id, res){
+  var s = findSermon(id);
+  if (res && typeof res === 'object' && res.fm) {
+    if (s && res['파일맵'] != null) { s['파일맵'] = String(res['파일맵']); fmPendKeep_(s); saveData(); }
+    return res;
+  }
+  try { srvCapsSet((state.settings || {}).url, ((_srvCaps && _srvCaps.caps) || []).filter(function(c){ return c !== 'fm' && c !== 'merge'; })); } catch (e) {}
+  return s ? apiPostOrQueue({ action: 'update', sheet: 'sermons', data: { ID: id, '파일맵': s['파일맵'] } }) : res;
 }
 /* ── v777 이 기기가 설교 행 칸 몇 개만 쓴 것을 「다른 기기 수정」으로 보지 않게 (2026-11-28 목사님 제보 「프롬프터 원고를 만들고 나니 다른 기기 경고」) ──
    칸 하나만 써도(파일맵·카드원고 …) 시트 행의 수정일이 오른다. 작성창이 아직 저장 전일 때(방금 AI 가 만든 프롬프터·카드원고) 그 쓰기의 에코가
@@ -4390,13 +4526,23 @@ function fmSend_(id, s, keys){
    기준을 옮긴다. 다른 저장이 끼었으면 기준은 그대로 두고 비교 없이 다시 보낸다(충돌 판정은 예전대로). 같은 설교의 쓰기는 한 줄로 보내
    뒤 쓰기가 앞 쓰기로 옮긴 기준을 쓰게 한다. 일시 오류는 대기열로(apiPostOrQueue 와 같이), 그 밖의 실패는 호출부로 던진다. */
 var _rowOwnChain = {};
-function rowPostOwn_(id, data){
+/* v804: 설교 행의 칸 몇 개만 고치는 쓰기는 모두 이 길로(요약본·비고·전사문·카드원고·프롬프터원고 …). fm = 파일맵의 고칠 키만 */
+function rowPostOwn_(id, data, fm){
   var sid = String(id), body = { action: 'update', sheet: 'sermons', data: data };
+  if (fm) body._fm = fm;
   var run = (_rowOwnChain[sid] || Promise.resolve()).then(function(){ return rowPostOwnRun_(sid, body); });
   _rowOwnChain[sid] = run.then(null, function(){});
   return run;
 }
 function rowPostOwnRun_(id, body){
+  return rowPostOwnSend_(id, body).then(function(res){
+    /* v804: 이 기기가 쓴 칸은 지문도 옮긴다 — 다음 [저장]에서 다른 기기가 고친 것으로 보지 않게(대기열에 둔 것도 먼저 보내진다) */
+    var B = state._bufBase;
+    if (B && B.id === id && String(state.editing || '') === id) bufCells_().forEach(function(f){ if (body.data[f] != null) B.h[f] = cellHash_(body.data[f]); });
+    return body._fm && res !== null ? fmAck_(id, res) : res;
+  });
+}
+function rowPostOwnSend_(id, body){
   var dm = !!state._draftBaseMod, base = String(state.editing || '') === id ? String(state._draftBaseMod || state._bufMod || '') : '';
   if (!base || !srvCap('cas')) return apiPostOrQueue(body);
   body._cas = 1; body._base = base;
@@ -4567,7 +4713,7 @@ function _pullData(opts){
 function normalizeSermonStatuses(writeSheet){
   var fixIds = [];
   (state.data.sermons || []).forEach(function(s){
-    if (s['상태'] === '구상' || s['상태'] === '연구') { s['상태'] = '구상/연구'; if (s['ID']) fixIds.push(s['ID']); }
+    if (s['상태'] === '구상' || s['상태'] === '연구') { s._st0 = s['상태']; s['상태'] = '구상/연구';   /* v804 _st0 = 시트의 원래 값 */ if (s['ID']) fixIds.push(s['ID']); }
   });
   /* 전체 로드 때만 시트도 1회 교정 — 이후엔 대상이 없어 반복하지 않음(델타엔 옛 행이 안 들어옴) */
   if (writeSheet && fixIds.length && state.settings.url && state.settings.token && navigator.onLine) {
@@ -4781,6 +4927,7 @@ function qStampBase_(body){
 /* 돌려주는 값: 보낼 body(그대로 또는 검토본) / null = 보낼 필요 없음(이미 반영됨) */
 async function qGuardBody_(item){
   if (!qIsManuscriptUpdate_(item)) return item;
+  if (item._b && srvCap('merge')) return item;   /* v804: 시트가 칸별로 합친다 — 겹치면 돌려주므로 flushQueue 가 검토본으로 돌린다 */
   var id = String(item.data.ID), base = String(item._base || '');
   var row = null;
   try {
@@ -4794,7 +4941,10 @@ async function qGuardBody_(item){
   var cur = '';
   try { cur = String((await api({ action: 'text', id: id }) || {})['원고텍스트'] || ''); } catch (e) { return item; }
   if (rtNorm(cur) === rtNorm(String(item.data['원고텍스트'] || ''))) return null;   /* 응답만 유실됐고 저장은 됐다 */
-  var d2 = Object.assign({}, item.data);
+  return qCopyBody_(item);
+}
+function qCopyBody_(item){   /* 겹친 대기분 → 검토본으로 올릴 요청 */
+  var id = String(item.data.ID), d2 = Object.assign({}, item.data);
   delete d2.ID; delete d2['로컬ID'];
   d2['충돌원본'] = id;
   if (!/검토본/.test(String(d2['제목'] || ''))) d2['제목'] = (d2['제목'] || '(제목 없음)') + ' (검토본)';
@@ -4819,11 +4969,20 @@ function flushQueue(){
         return qOwnEchoAdopt_(item.data);   /* v722 시트의 그 행은 이 기기 저장이다 — 기준본으로 받는다 */
       }
       delete send._cas;   /* v637: 대기열 항목은 cas 를 쓰지 않는다(자체 확인 qGuardBody_) */
-      return apiPost(send).then(function(id){
+      if (send._b && srvCap('merge')) send._cas = 1;   /* v804: 칸 지문이 있으면 시트가 합친다 */
+      return apiPost(send).then(function(res){
+        if (!(res && typeof res === 'object' && res.conflict)) return res;
+        /* v804 같은 칸을 다른 기기도 고쳤다 — 덮지 않고 검토본으로. 대기열의 항목부터 바꿔, 여기서 끊겨도 다음에 검토본으로 간다 */
+        var cp = qCopyBody_(send), k = state.queue.indexOf(item);
+        if (k >= 0) { state.queue[k] = cp; save(LS.queue, state.queue); }
+        item = send = cp;
+        return apiPost(cp);
+      }).then(function(id){
         /* 위치(shift) 대신 처리한 항목 자체를 제거 — 전송 중 submit이 새 항목을 push해도 잘못 제거되지 않음 */
         var i = state.queue.indexOf(item);
         if (i >= 0) state.queue.splice(i, 1);
         save(LS.queue, state.queue);
+        if (send._fm) return fmAck_(String(send.data.ID), id);   /* v804 파일맵 키만 보낸 대기분 */
         _linkFlushedAdd_(send, id);
         if (send._wasConflict) toast('대기 중이던 저장이 다른 기기의 더 새 저장과 겹쳐, 덮어쓰지 않고 「검토본」으로 올렸습니다 — 검색에서 비교해 주세요.');
         /* v722 방금 보낸 이 기기 원고 저장을 기준본으로(다음 동기화가 「다른 기기 수정」으로 보지 않게) — 검토본으로 돌린 add 는 해당 없음.
@@ -4867,11 +5026,12 @@ function _isTransientNetErr(e){
 function submit(body, okMsg, onResult, opts){
   opts = opts || {};
   if (!opts.quiet) showWaitOverlay('시트에 저장하고 있어요', '저장하고 최신 상태로 맞추는 중입니다.');   /* v637 quiet: 화면을 가리지 않는다(저장하는 동안 계속 쓰기) */
+  var _confF = null;   /* v804: 겹친 칸들 */
   var _conf = null;   /* v637: 서버 충돌 확인(cas)이 돌려준 시트 최신 행 — 아래 catch 바깥에서 처리한다(그 안의 오류가 대기열로 새지 않게) */
   function ok(v){ if (onResult) { try { onResult(v); } catch(_){} } }
   return apiPost(body).then(function(id){
     /* v637 서버 충돌 확인(cas): 그사이 다른 기기 저장이 있어 서버가 쓰지 않았다 → 호출부가 고르게 한다(검토본/덮어쓰기/취소) */
-    if (id && typeof id === 'object' && id.conflict) { _conf = id.row || {}; return undefined; }
+    if (id && typeof id === 'object' && id.conflict) { _conf = id.row || {}; _confF = id.fields || null; return undefined; }
     var cas = null;   /* v637: cas 저장 성공 응답 { ID, 수정일(서버 시각) } */
     if (id && typeof id === 'object' && id.ID && !id.ids) { cas = id; id = String(id.ID); }
     toast(okMsg + (id ? ' (' + (id.ids ? id.ids.length + '건' : id.count || id) + ')' : ''));
@@ -4887,7 +5047,8 @@ function submit(body, okMsg, onResult, opts){
           /* 기존 로컬 행과 '병합'(통째 교체 금지) — 작성폼에 없는 서버 보존 필드(요약본·원고텍스트·등록일·파일맵·충돌원본 등)를
              잃지 않는다. 이 필드들이 빠지면 저장 직후 시트 에코(델타)와 내용이 어긋나 '다른 기기 변경'으로 오탐된다(검토본 난립 원인). */
           var _prev = (state.data[body.sheet] || []).filter(function(r){ return String(r['ID']) === String(rec['ID']); })[0];
-          var _merged = Object.assign({}, _prev || {}, rec);
+          var _merged = Object.assign({}, _prev || {}, rec, (cas && cas.row) || {});   /* v804: 시트가 합쳤으면 합친 행 그대로 */
+          delete _merged._st0;
           _merged['수정일'] = (cas && cas['수정일']) || nowLocalStr_();   /* 기준본 수정일을 지금으로 — 내 저장 에코가 '더 최신'으로 보이지 않게(v637: 서버가 알려 주면 그 값) */
           /* 설교 저장이면 로컬 본문 = 방금 시트에 쓴 본문 그 자체 → 신선도 스탬프를 찍어
              같은 기기에서 곧바로 열 때 불필요한 본문 재요청이 없게 한다. */
@@ -4896,6 +5057,7 @@ function submit(body, okMsg, onResult, opts){
           normalizeSermonStatuses(false); renderSyncState(); renderStats(); runSearch(); refreshReqBtns(); cwRender();
         }
       } catch (_) {}
+      if (opts.onSaved) { try { opts.onSaved(cas, id); } catch (_) {} }   /* v804 */
       pullDataSoon(4000);   /* 배경 동기화(오버레이·프라미스 비차단). v637: 바로 하지 않고 4초 뒤로 — 저장 직후 누른 동작이 먼저 가게 */
       return id;
     }
@@ -4909,6 +5071,7 @@ function submit(body, okMsg, onResult, opts){
       state.queue.push(body); save(LS.queue, state.queue); renderStats();
       toast('오프라인/통신 오류 — 대기열에 저장했습니다. 다음 동기화 때 전송됩니다.');
       ok(true);   /* 대기열에 durable 보관됨 → 저장된 것으로 처리 */
+      if (opts.onSaved) { try { opts.onSaved(null, body.data && body.data.ID); } catch (_) {} }   /* v804 */
     } else if (body.action === 'update' && body.sheet === 'sermons' && body.data &&
                /찾지 못했습니다|not found/i.test(String(e && e.message || ''))) {
       /* 다른 기기에서 이미 삭제된 설교 — update 불가. 작업 유실을 막기 위해 새 설교로 다시 등록
@@ -4936,7 +5099,7 @@ function submit(body, okMsg, onResult, opts){
   }).then(function(r){
     if (!opts.quiet) hideWaitOverlay();
     if (_conf) {
-      if (opts.onConflict) return opts.onConflict(_conf);
+      if (opts.onConflict) return opts.onConflict(_conf, _confF);
       toast('다른 기기에서 먼저 저장해 이번 저장은 시트에 쓰지 않았습니다.'); ok(false); return undefined;
     }
     return r;
@@ -15405,7 +15568,7 @@ async function transMarksSync(id, meta, opts){
         if (cell.length <= PR_CELL_MAX) { up['프롬프터원고'] = cell; s['프롬프터원고'] = cell; R.done.push('프롬프터 원고'); }
         else { notes.push('프롬프터 원고가 너무 길어(' + cell.length + '자) 시트에 넣지 않았습니다'); pText0 = ''; }
       }
-      if (Object.keys(up).length > 1) { saveData(); apiPostOrQueue({ action: 'update', sheet: 'sermons', data: up }).catch(function(){}); }
+      if (Object.keys(up).length > 1) { saveData(); rowPostOwn_(id, up).catch(function(){}); }
     }
     if (R.done.indexOf('카드원고') >= 0) meta['카드원고'] = cardsJoin(cardsNew);
     /* ④ 세대 기록 — 맞춘 문서만(실패·건너뜀은 다음에 다시) */
@@ -15491,7 +15654,7 @@ function imgPrShift(id, N, ins){
       var cell = JSON.stringify({ v: 1, text: r2.text, base: pj.base || '', width: pj.width || prOpt().width });
       if (cell.length <= PR_CELL_MAX) {
         s['프롬프터원고'] = cell; saveData();
-        apiPostOrQueue({ action: 'update', sheet: 'sermons', data: { ID: id, '프롬프터원고': cell } }).catch(function(){});
+        rowPostOwn_(id, { ID: id, '프롬프터원고': cell }).catch(function(){});
         changed = true;
       }
     }
@@ -15655,7 +15818,7 @@ function updateComposeBadge(){
     if (state.remoteConflict) {
       el.innerHTML += '<div class="cnt" style="margin:5px 0 0;color:var(--warn);font-weight:700"><svg class=ico data-c=w aria-hidden=true><use href=#i-alert></use></svg> 이 설교가 다른 기기에서 수정되었습니다' +
         (state.remoteConflict['수정일'] ? ' (' + esc(state.remoteConflict['수정일']) + ')' : '') +
-        '. 지금 저장하면 그 변경을 덮어씁니다.</div>' +
+        '. 저장하면 어떻게 할지 여쭙습니다.</div>' +
         '<button class="linkbtn" style="padding:2px 0;color:var(--accent2)" onclick="loadRemoteConflict()">다른 기기 내용 불러오기 (현재 작성분은 버려짐)</button>';
     }
   } else if (state.versionOf) {
@@ -17620,6 +17783,7 @@ function clearAiPanels(){
 function clearCompose(){
   if (heldApply(true)) saveData();   /* v576: 버리는 버퍼의 보류분 반영 */
   state.editing = null;
+  state._bufBase = null;   /* v804 */
   state.versionOf = null;
   state.remoteConflict = null;
   state.pendingAddLid = null;   /* 새 작성 세션 — 이전 세션의 add 멱등키와 절연(엉뚱한 행 upsert 방지) */
@@ -17645,6 +17809,7 @@ function editSermonFill(id, noNav){
   state._draftBaseMod = null;    /* 초안 기준 시점도 해제 — 방금 불러온 행이 새 기준본 */
   state._draftAt = 0;
   state._bufMod = String(s['수정일'] || '') || null;   /* v576: 이 버퍼가 기반한 시트 저장 시점 */
+  state._bufBase = bufBaseOf_(s);   /* v804: 그때의 칸 지문 */
   /* 수정하기: 원본을 직접 불러와 수정 — [저장]하면 같은 행 업데이트(원본 갱신).
      원본을 보존하고 사본을 만들려면 작성화면의 [새 설교로 저장]을 쓴다. */
   state.editing = id;
@@ -17733,6 +17898,7 @@ function bufModAdopt(row){
     if (composeDirty()) return;            /* 미저장 편집 중이면 남의 저장일 수 있다 — 받지 않는다 */
     if (!composeSameAsRow(row)) return;    /* 내용이 다르면 내 에코가 아니다 */
     state._bufMod = String(row['수정일']);
+    if (row._txt) state._bufBase = bufBaseOf_(row);   /* v804 */
   } catch (e) {}
 }
 /* 작성창의 내용(메타 칸 + 조립 원고)이 시트 행과 같은가 */
@@ -17775,7 +17941,7 @@ function reconcileCleanDraftWithSheet(){
         return;
       }
       /* v576: 내용이 지금 작성창과 같으면(내 저장 에코·시계 차이) 기준만 옮기고 조용히 넘어간다 — 작성창을 다시 그리면 커서가 튄다 */
-      if (composeSameAsRow(findSermon(id) || row)) { state._bufMod = rm; if (state._draftBaseMod) state._draftBaseMod = rm; return; }
+      if (composeSameAsRow(findSermon(id) || row)) { state._bufMod = rm; if (state._draftBaseMod) state._draftBaseMod = rm; state._bufBase = bufBaseOf_(findSermon(id) || row); return; }   /* v804 지문도 */
       histSnap('자동 최신본 반영 전');        /* v573 */
       editSermonFill(id, true);              /* noNav=true — 보고 있는 화면은 바꾸지 않고 버퍼만 최신본으로 */
       state._draftBaseMod = rm; state._draftAt = 0;
@@ -17861,7 +18027,7 @@ function composeDraftSnapshot(){
      초안을 나중에 복원할 때 "그 사이 다른 기기가 이 설교를 저장했는지"를 시점으로 판정하는 기준. */
   var baseMod = '';
   try { if (state.editing) { var _r = findSermon(state.editing); if (_r) baseMod = String(_r['수정일'] || ''); } } catch (e) {}
-  return { v: 1, at: Date.now(), baseMod: baseMod, editing: state.editing || null, versionOf: state.versionOf || null,
+  return { v: 1, at: Date.now(), baseMod: baseMod, base: state._bufBase || null /* v804 칸 지문 */, editing: state.editing || null, versionOf: state.versionOf || null,
            savedSig: state.savedSig || '', meta: meta, compose: state.compose };
 }
 function saveComposeDraft(){
@@ -17912,6 +18078,7 @@ function restoreComposeDraft(){
        기존 충돌 UI(작성칸 상단 경고 + 저장 시 확인 대화상자)를 켠다. 수정일 비교라 본문만 바뀐 경우도 잡힌다. */
     state._draftBaseMod = null;
     state._bufMod = null;   /* v576: 복원한 초안의 기준은 초안에 든 baseMod(_draftBaseMod) */
+    state._bufBase = (d.base && d.editing && d.base.id === String(d.editing)) ? d.base : null;   /* v804 (예전 초안에는 없다 → 예전 방식) */
     state.remoteConflict = null;   /* v572: 이전 설교의 충돌 표시가 복원한 초안에 따라붙지 않게(아래에서 필요하면 다시 켠다) */
     try {
       if (d.editing) {
@@ -17924,7 +18091,8 @@ function restoreComposeDraft(){
           /* 옛 초안(스탬프 없음) 폴백: 행 수정일이 초안 시각보다 2분 이상 뒤면 다른 기기 저장으로 의심 */
           (!_bm && d.at && (new Date(_rm.replace(' ', 'T')).getTime() > (+d.at + 120000)))
         );
-        if (_newer) {
+        if (_newer && srvCap('merge') && state._bufBase && savedForm_()) clashCheck_(_row);   /* v804: 같은 칸을 고쳤을 때만 알린다 */
+        else if (_newer) {
           state.remoteConflict = _row;
           try { toast('복원한 원고보다 새로운 저장본이 시트에 있습니다 — 작성 화면 상단에서 비교·선택하세요.'); } catch (e) {}
         }
@@ -18166,14 +18334,15 @@ async function _doSaveComposeInner(){
   /* v637 서버 충돌 확인(cas) — 새 Code.gs 이고 이 작성창이 기반한 시트 시점(기준)을 알 때만.
      서버가 쓰는 순간 잠금 안에서 비교하므로 저장 직전 전체 동기화가 필요 없고, 확인과 쓰기 사이 틈도 없다. */
   var casBase = origId ? String(state._draftBaseMod || state._bufMod || '') : '';
-  var casOn = !!(origId && casBase && srvCap('cas'));
+  var mergeOn = !!(origId && srvCap('merge') && state._bufBase && state._bufBase.id === String(origId) && savedForm_());   /* v804 칸별로 합치기 */
+  var casOn = !!(origId && srvCap('cas') && (casBase || mergeOn));
   /* v637 「저장하는 동안 계속 쓰기」(설정, 기본 끔) — 서버 충돌 확인이 있는 기존 설교 저장만. 화면을 가리지 않고 뒤에서 보낸다.
      그동안 다른 설교로 넘어갈 수 있으므로(미저장 확인을 거쳐) 저장이 끝났을 때 작성창이 바뀌었으면 그 작성창은 건드리지 않는다(c0). */
   var quiet = !!(casOn && !_cut && saveQuietOn());
   var c0 = state.compose;
   /* 동시 편집 충돌 확인창(예전 그대로) — 'copy' 검토본 / 'overwrite' 덮어쓰기 / 'cancel' 편집 계속 */
-  async function pickConflict(rc){
-    var pick = await uiConfirm('⚠ 이 설교는 다른 기기에서도 수정되었습니다' + (rc && rc['수정일'] ? ' (' + rc['수정일'] + ')' : '') +
+  async function pickConflict(rc, fields){
+    var pick = await uiConfirm('⚠ ' + (fields && fields.length ? '다른 기기에서도 이 설교의 ' + cellNames_(fields) + ' 부분을 고쳤습니다' : '이 설교는 다른 기기에서도 수정되었습니다') + (rc && rc['수정일'] ? ' (' + rc['수정일'] + ')' : '') +
       '.\n\n[확인] = 내 작업을 “검토본”으로 따로 저장\n  → 다른 기기 내용도, 내 작업도 모두 보존(원본당 검토본 1개로 합쳐짐 — 나중에 비교해서 정리)\n\n[취소] = 다른 방법 선택');
     if (pick) return 'copy';
     var ow = await uiConfirm('그러면 내 작업으로 “원본을 덮어쓸까요”?\n\n[확인] = 덮어쓰기 (다른 기기의 변경 내용은 사라집니다)\n[취소] = 저장하지 않고 편집 계속 (상단 “다른 기기 내용 불러오기”로 비교 가능)');
@@ -18186,7 +18355,7 @@ async function _doSaveComposeInner(){
        내가 편집하는 동안 다른 기기가 같은 설교를 바꿨으면, 덮어쓰기/포기의 이지선다(둘 다 손해)가 아니라
        기본을 "검토본으로 따로 저장(둘 다 보존)"으로 둔다. 검토본은 원본당 1개로 재사용되어 사본이 난립하지 않는다. */
     var noCas = false;
-    if (origId && state.remoteConflict) {
+    if (origId && state.remoteConflict && !mergeOn) {   /* v804: 합칠 수 있으면 시트에 먼저 묻는다 — 겹치지 않으면 그대로 저장된다 */
       var how0 = await pickConflict(state.remoteConflict);
       if (how0 === 'copy') return saveReconcileCopy(data, origId, { sig: _sig0, cut: _cut, hcap: _hcap });
       if (how0 === 'cancel') return Promise.resolve(false);
@@ -18199,7 +18368,12 @@ async function _doSaveComposeInner(){
     var body = origId ? { action: 'update', sheet: 'sermons', data: Object.assign({}, data, { ID: origId }, _keep) }
                       : { action: 'add', sheet: 'sermons', data: data };
     if (!origId) { stampLocalId_(body); state.pendingAddLid = body.data['로컬ID']; }   /* 이 작성 세션의 add 멱등키 기억 */
-    if (casOn && !noCas) { body._cas = 1; body._base = casBase; }
+    if (casOn && !noCas && !(mergeOn && mergeStamp_(body, origId))) { body._cas = 1; body._base = casBase; }
+    function onSaved(cas, nid){   /* v804 저장(또는 대기열 보관)됨 — 지문을 옮기고, 시트가 살린 칸을 작성창에 넣는다 */
+      if (state.compose !== c0) return;
+      bufBaseSaved_(origId || nid, body.data, cas);
+      if (cas && cas.kept) keptIntoCompose_(origId, cas);
+    }
     var msg = origId ? '수정 저장 완료' : (state.versionOf ? '새 설교로 등록 완료 (원본 유지)' : '시트 저장 완료');
     /* 저장한 내용의 서명(수집 직후 스냅샷 _sig0) — durable 보관된 경우에만 '깨끗함'으로 표시(진짜 실패 시 dirty 유지).
        잘라서 저장했으면(_cut) 뒷부분이 초안에만 있으므로 미저장·초안을 그대로 둔다. */
@@ -18230,7 +18404,7 @@ async function _doSaveComposeInner(){
         pullDataSoon(1500); return nid;
       }, function(e){ toast('다른 기기 저장과 겹쳤는데 검토본 저장도 실패했습니다(' + (e && e.message || e) + ') — 작성창의 글은 그대로 있으니 다시 [저장]해 주세요.'); return null; });
     }
-    function onConflict(row){
+    function onConflict(row, fields){
       _viaConflict = true;
       var loc = findSermon(origId);
       /* 자기 저장 에코 — 기준 시점만 어긋났고(기기 시계·대기열 저장 등) 시트 행이 이 기기가 마지막으로 저장한 내용 그대로면 충돌이 아니다.
@@ -18238,8 +18412,8 @@ async function _doSaveComposeInner(){
       if (!_echoRetry && loc && _rowContentSig(row) === _rowContentSig(loc) &&
           rtNorm(String(row['원고텍스트'] || '')) === rtNorm(String(loc['원고텍스트'] || ''))) {
         _echoRetry = true; _viaConflict = false;
-        body._base = String(row['수정일'] || '');
-        return submit(body, msg, onRes, { fastLocal: true, onConflict: onConflict, quiet: quiet });
+        body._base = String(row['수정일'] || ''); delete body._b; delete body._m;
+        return submit(body, msg, onRes, { fastLocal: true, onConflict: onConflict, quiet: quiet, onSaved: onSaved });
       }
       /* 이미 다른 설교로 넘어갔거나(계속 쓰기 중 이동) 「계속 쓰기」 중이면 확인창을 띄우지 않는다 — 확인창이 떠 있는 사이
          작성창이 바뀌면 [검토본/덮어쓰기]가 엉뚱한 작성창에 걸리기 때문. 보낸 내용은 검토본으로 남기고, 같은 작성창이면 충돌 표시만 한다
@@ -18249,15 +18423,15 @@ async function _doSaveComposeInner(){
         return detachedCopy();
       }
       state.remoteConflict = row; try { updateComposeBadge(); } catch (e) {}
-      return pickConflict(row).then(function(how){
+      return pickConflict(row, fields).then(function(how){
         if (state.compose !== c0) return how === 'cancel' ? false : detachedCopy();   /* 확인창이 떠 있는 사이 작성창이 바뀌었다 */
         if (how === 'copy') return saveReconcileCopy(data, origId, { sig: _sig0, cut: _cut, hcap: _hcap });
         if (how === 'cancel') return false;
-        delete body._cas; delete body._base; _viaConflict = false;   /* 덮어쓰기 */
-        return submit(body, msg, onRes, { fastLocal: true });
+        delete body._cas; delete body._base; delete body._b; delete body._m; _viaConflict = false;   /* 덮어쓰기 */
+        return submit(body, msg, onRes, { fastLocal: true, onSaved: onSaved });
       });
     }
-    return submit(body, msg, onRes, { fastLocal: true, onConflict: onConflict, quiet: quiet }).then(function(id){
+    return submit(body, msg, onRes, { fastLocal: true, onConflict: onConflict, quiet: quiet, onSaved: onSaved }).then(function(id){
       if (_viaConflict) return id;   /* 검토본으로 저장했거나 취소 — 그쪽에서 마무리했다 */
       if (state.compose !== c0) { if (_hOk) histAfterSave(_hcap, String(origId || ''), false); return id; }   /* v637: 다른 설교로 넘어갔다 — 예화 사용 기록(지금 작성창 기준)은 건너뛴다 */
       /* 신규 add거나, 삭제→재등록으로 새 ID가 돌아온 경우 그 ID로 전환(이후 [저장]은 새 행을 갱신) */
@@ -18302,7 +18476,7 @@ function saveReconcileCopy(data, origId, o){
   var _hOk = false;
   return submit(body, '내 작업을 검토본으로 저장했습니다 (원본·다른 기기 내용 모두 보존)', function(okv){ if (okv) { _hOk = true; if (!o.cut) { state.savedSig = _sig; clearComposeDraft(true); state._bufMod = nowLocalStr_(); } state.remoteConflict = null; } updateComposeBadge(); }, { fastLocal: true }).then(function(id){
     var nid = existing ? existing['ID'] : id;
-    if (nid && typeof nid === 'string') { state.editing = nid; state.versionOf = null; updateComposeBadge(); refreshReqBtns(); }
+    if (nid && typeof nid === 'string') { state.editing = nid; state.versionOf = null; if (_hOk && !o.cut) { state._bufBase = null; bufBaseSaved_(nid, body.data); } updateComposeBadge(); refreshReqBtns(); }
     if (_hOk && o.hcap) { o.hcap.reason = '검토본으로 저장'; histAfterSave(o.hcap, nid, false); }
     return nid;
   });
@@ -18565,7 +18739,7 @@ async function _doSaveAsNewInner(){
   var _body = { action: 'add', sheet: 'sermons', data: data };
   stampLocalId_(_body); state.pendingAddLid = _body.data['로컬ID'];   /* 오프라인 보관 후 이어지는 [저장]이 같은 행으로 upsert되게 */
   return submit(_body, '새 설교로 저장 완료 (원본 유지)', function(okv){ if (okv) { _hOk = true; if (!_cut) { state.savedSig = _sig0; clearComposeDraft(true); state._bufMod = nowLocalStr_(); } state.remoteConflict = null; } updateComposeBadge(); }, { fastLocal: true }).then(function(id){
-    if (id && typeof id === 'string') { state.editing = id; state.versionOf = null; state.pendingAddLid = null; updateComposeBadge(); refreshReqBtns(); }
+    if (id && typeof id === 'string') { state.editing = id; state.versionOf = null; state.pendingAddLid = null; if (_hOk && !_cut) { state._bufBase = null; bufBaseSaved_(id, data); } updateComposeBadge(); refreshReqBtns(); }
     if (_hOk && id && typeof id === 'string') histAfterSave(_hcap, id, _hNew);
     try { illRecordUsage(state.editing || (typeof id === 'string' ? id : '')); } catch (eR){}
     return id;
@@ -23212,10 +23386,10 @@ async function aiSummarize(id, s, force, T){   /* v766 T = 무인 작업(TSA_TAS
       32000, aiTick('요약본'));
     var j = aiJson(out);
     if (!j['요약본']) throw new Error('응답 형식 오류 — 다시 시도해 주세요.');
-    await apiPostOrQueue({ action: 'update', sheet: 'sermons', data: { ID: id, '요약본': j['요약본'], '키워드': j['키워드'] || '' } });
-    await apiPostOrQueue({ action: 'add', sheet: 'outputs', data: { '설교ID': id, '유형': '설교요약', '상태': '완료', '링크': '', '비고': 'Opus API 직결 생성' } });
-    var loc = findSermon(id);
+    await rowPostOwn_(id, Object.assign({ ID: id, '요약본': j['요약본'] }, j['키워드'] ? { '키워드': j['키워드'] } : {}));   /* v804: 주제어가 안 왔으면 있던 것을 지우지 않는다 */
+    var loc = findSermon(id);   /* v804: 시트에 쓴 직후 이 기기 행에도 — 산출물 기록을 기다리는 사이 동기화가 오면 다른 기기 수정으로 보였다 */
     if (loc) { loc['요약본'] = j['요약본']; if (j['키워드']) loc['키워드'] = j['키워드']; }
+    await apiPostOrQueue({ action: 'add', sheet: 'outputs', data: { '설교ID': id, '유형': '설교요약', '상태': '완료', '링크': '', '비고': 'Opus API 직결 생성' } });
     syncKwInput(id, j['키워드']);   /* 작성 화면 키워드 칸에도 반영 — 안 하면 다음 저장 때 빈 값이 덮어쓴다 */
     aiMarkDone(id, '설교요약', 'Opus API 직결 생성');
     renderSyncState();
@@ -23530,10 +23704,12 @@ window.aiYouTubeSummarize = aiYouTubeSummarize;
 async function realSummaryFromTranscript(id, s, trans, o){
   o = o || {};
   var src = o.src || '전사', span = o.span || '';
+  try { await ensureText(id); } catch (e) {}   /* v804: 원고를 아직 받지 않은 채 「비었다」고 보고 전사문으로 덮지 않게 */
+  s = findSermon(id) || s;
   var setData = { ID: id, '전사문': trans };
   s['전사문'] = trans;
   if (!String(s['원고텍스트'] || '').trim()) { setData['원고텍스트'] = trans; s['원고텍스트'] = trans; s._txt = true; s._txtAt = nowLocalStr_(); }
-  await apiPost({ action: 'update', sheet: 'sermons', data: setData });
+  await rowPostOwn_(id, setData);
   toast((o.doneMsg || '전사 완료') + ' — 이어서 Opus가 요약본을 생성합니다…');
   var out = await callClaude(P_SUM,
     '제목: ' + (s['제목'] || '') + '\n본문: ' + (s['본문'] || '') + '\n예배: ' + (s['예배구분'] || '') + '\n\n[설교 원고 전문(' + src + ')]\n' + trans,
@@ -23542,7 +23718,7 @@ async function realSummaryFromTranscript(id, s, trans, o){
   if (!sj['요약본']) throw new Error('요약 응답 형식 오류 — 다시 시도해 주세요.');
   var upd = { ID: id, '실제요약본': sj['요약본'] };
   if (sj['키워드'] && !String(s['키워드'] || '').trim()) upd['키워드'] = sj['키워드'];
-  await apiPostOrQueue({ action: 'update', sheet: 'sermons', data: upd });
+  await rowPostOwn_(id, upd);
   var note = src + '+요약(실제설교)' + span;
   await apiPostOrQueue({ action: 'add', sheet: 'outputs', data: { '설교ID': id, '유형': '설교요약', '상태': '완료', '링크': o.link || '', '비고': note } });
   s['실제요약본'] = sj['요약본']; if (upd['키워드']) s['키워드'] = upd['키워드'];
@@ -24449,14 +24625,12 @@ function autoSaveDraft(okMsg){
   if (!d['제목']) { toast('제목을 입력하면 다른 기기에서도 이어쓸 수 있게 자동 저장됩니다.'); return; }
   if (state.editing) {
     d.ID = state.editing;
-    submit({ action: 'update', sheet: 'sermons', data: d }, okMsg || '초안 저장');
+    composeAutoSubmit_({ action: 'update', sheet: 'sermons', data: d }, okMsg || '초안 저장', state.editing);   /* v804 */
   } else {
     composeAdoptAddLid_(d);   /* 대기열의 같은 제목 미전송 add와 합쳐 이중 등록 방지 + 세션 멱등키 재사용 */
     var _b = { action: 'add', sheet: 'sermons', data: d };
     stampLocalId_(_b); state.pendingAddLid = _b.data['로컬ID'];
-    submit(_b, okMsg || '초안 등록').then(function(idv){
-      if (idv && typeof idv === 'string') { state.editing = idv; state.versionOf = null; state.pendingAddLid = null; updateComposeBadge(); refreshReqBtns(); }
-    });
+    composeAutoSubmit_(_b, okMsg || '초안 등록', null);
   }
 }
 var P_OCR = '이미지는 설교 예화 자료(책 페이지·메모·캡처)다. 본문을 충실히 옮겨 적되 오탈자만 교정하고 내용은 바꾸지 않는다. 첫 줄에 제목이 있으면 내용 맨 앞에 「제목」 형태로 포함한다. 출처 단서(책·저자·기사)가 보이면 기록한다. 출력은 JSON 객체 하나만: {"내용":"...","출처":"...","키워드":"쉼표, 구분"}';
@@ -26922,8 +27096,8 @@ window.occPick = function(i){
     o._status = '구상/연구';   /* 더 이상 초안 아님 — 카드 버튼·재생성 정리에서 제외 */
     $('#c_series').value = '';   /* v653: 시리즈 칸은 비운다 — 「상황설교」가 원고 제목·파일 이름에 붙지 않게 */
     $('#c_state').value = '구상/연구';
-    var sLoc = findSermon(o._id); if (sLoc) { sLoc['상태'] = '구상/연구'; sLoc['시리즈'] = ''; }
-    apiPost({ action: 'update', sheet: 'sermons', data: { ID: o._id, '상태': '구상/연구', '시리즈': '' } })
+    var sLoc = findSermon(o._id); if (sLoc) { sLoc['상태'] = '구상/연구'; sLoc['시리즈'] = ''; state._bufBase = bufBaseOf_(sLoc); }
+    rowPostOwn_(o._id, { ID: o._id, '상태': '구상/연구', '시리즈': '' })
       .then(function(){ renderSyncState(); }).catch(function(){});
   }
   updateComposeBadge(); refreshReqBtns();
@@ -33087,7 +33261,7 @@ async function hymnRepairNotes(manual){
   fx.forEach(function(x){
     var id = x.s['ID'], old = String(x.s['비고'] || '');
     x.s['비고'] = x.nb;
-    apiPostOrQueue({ action: 'update', sheet: 'sermons', data: { ID: id, '비고': x.nb } }).catch(function(){});
+    rowPostOwn_(id, { ID: id, '비고': x.nb }).catch(function(){});
     /* 작성창에 열려 있는 설교면 비고 칸도 함께 — 깨끗한 상태였으면 미저장으로 만들지 않는다 */
     var el = document.getElementById('c_note');
     if (state.editing === id && el && el.value === old) {
@@ -34147,17 +34321,32 @@ function saveComposeFinal(data){
   else composeAdoptAddLid_(data);   /* 대기열의 같은 제목 미전송 add와 합쳐 이중 등록 방지 + 세션 멱등키 재사용 */
   var body = editing ? { action: 'update', sheet: 'sermons', data: data } : { action: 'add', sheet: 'sermons', data: data };
   if (!editing) { stampLocalId_(body); state.pendingAddLid = body.data['로컬ID']; }
-  /* v776 이 저장도 [저장]처럼 「이 기기 저장」으로 기록한다. 예전엔 위에서 상태 칸을 바꿔 놓고 저장됨 표시(savedSig)·기준 시각(_bufMod)을
-     그대로 두어, 작성창이 미저장으로 보이는 채 이 저장의 시트 에코(더 새 수정일·바뀐 상태)가 들어와 「다른 기기 수정」으로 판정됐다.
-     _base 없는 _cas = 비교는 하지 않고 서버 수정일만 돌려받는다(기준 시각을 기기 시계가 아니라 서버 값으로). */
+  composeAutoSubmit_(body, (editing ? '최종본 시트 반영' : '설교 등록') + ' (' + data['상태'] + ')', editing, '내보낸 파일은 저장됐습니다. ');
+}
+/* [저장] 단추를 거치지 않는 저장(원고 내보내기 뒤 최종본 반영 · AI 초안 자동 저장) — 두 곳이 같은 길을 쓴다(v804).
+   v776: [저장]처럼 「이 기기 저장」으로 기록한다. 예전엔 저장됨 표시(savedSig)·기준 시각(_bufMod)을 그대로 두어, 작성창이 미저장으로 보이는 채
+     이 저장의 시트 에코가 들어와 「다른 기기 수정」으로 판정됐다(AI 초안 자동 저장은 v803 까지 그랬다).
+   v804: 다른 기기가 같은 칸을 고쳤으면 덮지 않는다. 예전엔 비교 없이 덮었다(_base 없는 _cas = 서버 수정일만 돌려받기 — 옛 Code.gs 에서는 지금도).
+     묻는 창은 띄우지 않고 알리기만 한다 — [저장]을 누르면 그때 고르신다. */
+function composeAutoSubmit_(body, msg, editing, lead){
   var c0 = state.compose, sig0 = composeSig();
-  if (editing && srvCap('cas')) { body._cas = 1; body._base = ''; }
-  submit(body, (editing ? '최종본 시트 반영' : '설교 등록') + ' (' + data['상태'] + ')', function(okv){
-    if (!okv || state.compose !== c0 || String(state.editing || '') !== String(editing || '')) return;   /* 실패했거나 그사이 다른 설교로 넘어갔다 */
+  if (editing && !mergeStamp_(body, editing) && srvCap('cas')) { body._cas = 1; body._base = ''; }
+  var mine = function(){ return state.compose === c0 && String(state.editing || '') === String(editing || ''); };   /* 그사이 다른 설교로 넘어가지 않았다 */
+  submit(body, msg, function(okv){
+    if (!okv || !mine()) return;
     state.savedSig = sig0;
     if (composeSig() === sig0) clearComposeDraft(true); else { state._draftBaseMod = null; state._draftAt = 0; }
     state._bufMod = nowLocalStr_();   /* 서버가 수정일을 알려 주면 submit 이 그 값으로 바꾼다 */
-  }, { fastLocal: true }).then(function(id){
+  }, { fastLocal: true,
+    onSaved: function(cas, nid){
+      if (!mine()) return;
+      bufBaseSaved_(editing || nid, body.data, cas);
+      if (cas && cas.kept) keptIntoCompose_(editing, cas);
+    },
+    onConflict: function(row, fields){
+      if (mine()) { row._txt = true; state.remoteConflict = row; updateComposeBadge(); }
+      toast((lead || '') + '다른 기기에서도 ' + (cellNames_(fields) || '이 설교') + ' 부분을 고쳐 시트에는 넣지 않았습니다 — [저장]을 누르시면 어떻게 할지 여쭙겠습니다.');
+    } }).then(function(id){
     if (id && typeof id === 'string' && !editing) { state.editing = id; state.versionOf = null; state.pendingAddLid = null; updateComposeBadge(); refreshReqBtns(); }
   });
 }
@@ -34569,7 +34758,7 @@ function exportSermonDocxNow(id){
   var today = todayLocal_();
   if (s['날짜'] && s['날짜'] <= today && ['구상/연구', '작성중', '완료'].indexOf(s['상태']) >= 0) {
     s['상태'] = '설교함'; saveData();
-    apiPost({ action: 'update', sheet: 'sermons', data: { ID: id, '상태': '설교함' } })
+    rowPostOwn_(id, { ID: id, '상태': '설교함' })
       .then(function(){ renderSyncState(); if (state.detailId === id && $('#detailPane').classList.contains('open')) openDetail('sermon', id); })
       .catch(function(){});
   }
@@ -34578,7 +34767,7 @@ function exportSermonDocxNow(id){
 function promotePreachedByDate(writeSheet){
   var today = todayLocal_(), ids = [];
   (state.data.sermons || []).forEach(function(s){
-    if (s['상태'] === '완료' && s['날짜'] && s['날짜'] < today) { s['상태'] = '설교함'; if (s['ID']) ids.push(s['ID']); }
+    if (s['상태'] === '완료' && s['날짜'] && s['날짜'] < today) { s._st0 = s['상태']; s['상태'] = '설교함';   /* v804 _st0 */ if (s['ID']) ids.push(s['ID']); }
   });
   if (writeSheet && ids.length && state.settings.url && state.settings.token && navigator.onLine)
     ids.forEach(function(id){ apiPost({ action: 'update', sheet: 'sermons', data: { ID: id, '상태': '설교함' } }).catch(function(){}); });
@@ -38105,7 +38294,7 @@ function imgCardShift(id, N, ins){   /* ins(v770) = 이미지 추가 — #N 부�
     var r2 = imgBarShift(s['카드원고'], N, ins);
     if (r2.changed){
       s['카드원고'] = r2.text; saveData();
-      apiPostOrQueue({ action: 'update', sheet: 'sermons', data: { ID: id, '카드원고': r2.text } }).catch(function(){});
+      rowPostOwn_(id, { ID: id, '카드원고': r2.text }).catch(function(){});
       changed = true;
     }
     if (!text) text = s['카드원고'];
@@ -40278,7 +40467,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v803';
+var APP_VER = 'v804';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
