@@ -5954,7 +5954,7 @@ function illustLoad(){
   return ILLUST._p;
 }
 function illustIndexReady(j){
-  ILLUST.items = j.items; ILLUST.byId = {}; ILLUST.shards = j.shards || [];
+  ILLUST.items = j.items; ILLUST.byId = {}; ILLUST.shards = j.shards || []; ILLUST.alias = j.alias || {};
   var bm = devoBookIdxMap(), ivs = [];
   j.items.forEach(function(it){
     ILLUST.byId[it.id] = it;
@@ -5966,6 +5966,52 @@ function illustIndexReady(j){
     });
   });
   ILLUST.intervals = ivs;
+  /* v806 합친 예화: 거둔 id 로 찾아도 남긴 예화가 나온다(원고 블록의 옛 연결 보존) */
+  Object.keys(ILLUST.alias).forEach(function(old){ var k = illAliasId(old); if (!ILLUST.byId[old] && ILLUST.byId[k]) ILLUST.byId[old] = ILLUST.byId[k]; });
+  setTimeout(illAliasMigrate, 1500);
+}
+/* ── 합친 예화 대응표 (v806, 2026-12-29) ──
+   같은 예화가 두 장으로 들어온 것을 합치면서 {거둔 id: 남긴 id} 를 ill-index.json 의 alias 로 싣는다
+   (원본: total-sermon/tools/illustration_alias.json). 거둔 쪽에 있던 별점·메모·인사이트·앵커·주제·사용 기록은
+   illAliasMigrate 가 남긴 쪽으로 한 번 옮긴다(멱등 — 남긴 쪽에 이미 값이 있으면 그것을 지킨다). */
+function illAliasId(id){
+  var al = (ILLUST && ILLUST.alias) || {}, n = 0; id = String(id || '');
+  while (al[id] && n++ < 5) id = al[id];
+  return id;
+}
+function illAliasMigrate(){
+  try {
+    var al = (ILLUST && ILLUST.alias) || {}, olds = Object.keys(al); if (!olds.length) return;
+    var canon = function(id){ return illKeyVariants('lib:' + id)[0]; };
+    [[illRateStore, illRateSave, 'illRate', '예화 별점'], [illNoteStore, illNoteSave, 'illRateNote', '예화 한 줄 메모'],
+     [illInsightStore, illInsightSave, 'illInsight', '예화 인사이트 메모', 1], [illAnchorStore, illAnchorSave, 'illAnchor', '예화 본문 연결', 1],
+     [illTopicStore, illTopicSave, 'illTopic', '예화 추가 주제', 1]].forEach(function(d){
+      var m = d[0](), patch = {}, n = 0;
+      olds.forEach(function(old){
+        var to = illAliasId(old), key = d[4] ? 'lib:' + to : canon(to);
+        illKeyVariants('lib:' + old).forEach(function(k){
+          if (m[k] === undefined || m[k] === null || k === key) return;
+          if (m[key] === undefined || m[key] === null || m[key] === ''){ m[key] = m[k]; patch[key] = m[k]; }
+          delete m[k]; patch[k] = null; n++;
+        });
+      });
+      if (n){ d[1](m); prefsPush(d[2], patch, d[3]); }
+    });
+    var us = illUseStore();
+    olds.forEach(function(old){
+      var to = illAliasId(old), iid = illSrcKeyToIdeaId('lib:' + old), d = iid && findIdea(iid);
+      var toI = illSrcKeyToIdeaId('lib:' + to), td = toI && findIdea(toI);
+      String((d && d['사용설교ID']) || us[old] || '').split(/[,;]\s*/).map(function(x){ return x.trim(); }).filter(Boolean).forEach(function(sid){
+        if (td){   /* 남긴 예화도 인박스 편입분 — 그 레코드의 사용설교ID 에 더한다 */
+          var cur = String(td['사용설교ID'] || '').split(/[,;]\s*/).map(function(x){ return x.trim(); }).filter(Boolean);
+          if (cur.indexOf(sid) >= 0) return;
+          td['사용설교ID'] = cur.concat([sid]).join(', ');
+          if (state.settings && state.settings.url && state.settings.token) apiPost({ action: 'update', sheet: 'ideas', data: { ID: td['ID'], '사용설교ID': td['사용설교ID'] } }).catch(function(){});
+        } else illUseRecord(to, sid);
+        if (us[old]) illUseUnrecord(old, sid);
+      });
+    });
+  } catch (e){}
 }
 /* 샤드(전문) 병합 완료 보장 — 실패 시 다음 호출에서 재시도(항목은 story '' 상태로 동작) */
 function illEnsureStories(){
@@ -6109,7 +6155,7 @@ function renderRefIllust(){
 })();
 
 /* ===================== 예화 도서관 (강화 DB + 인박스 + 내가 쓴 예화 아카이브 통합) ===================== */
-var ILLIB = { src: 'all', cat: '', theme: '', tone: '', layer: '', grade: '', map: null, catsInit: false };
+var ILLIB = { src: 'all', cat: '', theme: '', tone: '', layer: '', grade: '', power: '', map: null, catsInit: false };
 function illFirstLine(t){ return String(t || '').split(/[\n.]/)[0].slice(0, 50); }
 function illUnified(){
   var out = [];
@@ -6118,7 +6164,7 @@ function illUnified(){
       out.push({ key: 'lib:' + it.id, src: 'lib', category: it.category || '', title: it.title || '',
         message: it.message || '', story: it.story || '', refs: it.bibleRefs || [], keywords: it.keywords || '',
         stdThemes: it.stdThemes || null, tone: it.tone || '', layer: it.layer || [],
-        source: it.source || '', sourceConf: it.sourceConfidence || '', sourceNote: it.sourceNote || '' });
+        source: it.source || '', sourceConf: it.sourceConfidence || '', sourceNote: it.sourceNote || '', power: it.power || '' });
     });
   }
   var libT = {}; out.forEach(function(x){ libT[String(x.title).trim()] = 1; });
@@ -6126,13 +6172,17 @@ function illUnified(){
     var story = String(d['내용'] || '').trim(); if (!story) return;
     var folded = (d['상태'] === '편입됨');
     var title = d['제목'] || illFirstLine(story);
-    if (folded && libT[String(title).trim()]) return;  /* 번들에 이미 있으면 생략(중복 방지) */
+    if (folded && (libT[String(title).trim()] || (ILLUST && ILLUST.byId && ILLUST.byId['INBOX_' + d['ID'] + '.txt']))) return;  /* 번들에 이미 있으면(합친 예화 포함, v806) 생략 */
     out.push({ key: 'inbox:' + d['ID'], src: folded ? 'lib' : 'inbox', category: folded ? '인박스 편입' : '내 인박스', title: title,
       message: d['강조메시지'] || '', story: story, refs: String(d['관련본문'] || '').split(/;\s*/).filter(Boolean), keywords: d['키워드'] || '',
       source: String(d['출처'] || '').trim() });
   });
   return out;
 }
+/* 소재 힘(v806, 2026-12-29 전수 진단): A 오래 남을 이야기 · B 보통 · C 배경 자료. 원본 total-sermon/tools/illustration_power.json */
+var ILL_POWER = { A: '오래 남을 이야기', B: '보통', C: '배경 자료' };
+/* 같은 책에서 온 예화인지 — id 머리글자(책로마인1055 → 책로마인). 카드·손글씨·인박스는 책이 아니므로 빈 값 */
+function illBookOf(it){ var m = /^lib:(책[가-힣0-9]+?)\d*_/.exec(String((it && it.key) || '')); return m ? m[1].replace(/\d+$/, '') : ''; }
 /* ── 예화서랍 분류 시드: 인박스 ID → [표준주제(|구분), 결, 중복·연작 메모].
    C2(2026-07-12)로 illustrations.json에 924편 표준주제·결이 실려 illSeedFor가 그 태그를 우선한다.
    이 시드는 (1) json 로드 전 폴백, (2) 사용자 인박스 예화, (3) 인박스 연작·중복 메모(memo) 보존용으로 유지. */
@@ -6558,7 +6608,7 @@ function illComposeUsedLibIds(points){
       if (b.type !== 'ill') return;
       var id = '';
       var sk = String(b.srcKey || '');
-      if (/^lib:/.test(sk)) id = sk.slice(4);
+      if (/^lib:/.test(sk)) id = illAliasId(sk.slice(4));
       if (!id && !sk){   /* srcKey 없는 블록(코워크 원고 등) — 제목 정규화 매칭 */
         var t = illNormT(b.ill || ''), bodyN = illNormT(b.illBody || '');
         if (t.length >= 4){
@@ -7104,8 +7154,9 @@ function renderIllLib(){
       return true;
     });
     /* 표준주제·결(대상) 필터 칩 — 개수 표시(예화서랍 이식, C2 태그 기반) */
-    var thC = {}, toC = {}, lyC = {}, grC = {};
-    base.forEach(function(it){ illThemesOf(it, _ts).forEach(function(t){ thC[t] = (thC[t] || 0) + 1; }); var to = illToneOf(it); if (to) toC[to] = (toC[to] || 0) + 1; illLayersOf(it).forEach(function(l){ lyC[l] = (lyC[l] || 0) + 1; }); if (it.sourceConf) grC[it.sourceConf] = (grC[it.sourceConf] || 0) + 1; });
+    var thC = {}, toC = {}, lyC = {}, grC = {}, pwC = {};
+    base.forEach(function(it){ if (it.power) pwC[it.power] = (pwC[it.power] || 0) + 1; illThemesOf(it, _ts).forEach(function(t){ thC[t] = (thC[t] || 0) + 1; }); var to = illToneOf(it); if (to) toC[to] = (toC[to] || 0) + 1; illLayersOf(it).forEach(function(l){ lyC[l] = (lyC[l] || 0) + 1; }); if (it.sourceConf) grC[it.sourceConf] = (grC[it.sourceConf] || 0) + 1; });
+    if (ILLIB.power && !pwC[ILLIB.power]) ILLIB.power = '';
     if (ILLIB.grade && !grC[ILLIB.grade]) ILLIB.grade = '';   /* 현재 소스에 해당 등급이 없으면 자동 해제(빈 결과 방지) */
     var fb = document.getElementById('illFilters');
     if (fb){
@@ -7121,6 +7172,8 @@ function renderIllLib(){
         + tones.map(function(t){ return '<button type="button" class="chip' + (ILLIB.tone === t ? ' on' : '') + '" data-fk="tone" data-v="' + esc(t) + '">' + esc(t) + ' ' + toC[t] + '</button>'; }).join('') + '</div></div>';
       if (layers.length) fh += '<div class="fgrp"><span class="fgrp-l">층위</span><div class="chips"><button type="button" class="chip' + (ILLIB.layer ? '' : ' on') + '" data-fk="layer" data-v="">전체</button>'
         + layers.map(function(t){ return '<button type="button" class="chip' + (ILLIB.layer === t ? ' on' : '') + '" data-fk="layer" data-v="' + esc(t) + '">' + esc(t) + ' ' + lyC[t] + '</button>'; }).join('') + '</div></div>';
+      if (pwC.A) fh += '<div class="fgrp"><span class="fgrp-l">소재</span><div class="chips"><button type="button" class="chip' + (ILLIB.power ? '' : ' on') + '" data-fk="power" data-v="">전체</button>'
+        + ['A', 'B', 'C'].filter(function(p){ return pwC[p]; }).map(function(p){ return '<button type="button" class="chip' + (ILLIB.power === p ? ' on' : '') + '" data-fk="power" data-v="' + p + '">' + ILL_POWER[p] + ' ' + pwC[p] + '</button>'; }).join('') + '</div></div>';
       if (grades.length) fh += '<div class="fgrp"><span class="fgrp-l">출처</span><div class="chips"><button type="button" class="chip' + (ILLIB.grade ? '' : ' on') + '" data-fk="grade" data-v="">전체</button>'
         + grades.map(function(g){ return '<button type="button" class="chip' + (ILLIB.grade === g ? ' on' : '') + '" data-fk="grade" data-v="' + esc(g) + '">' + GR_LABEL[g] + ' ' + grC[g] + '</button>'; }).join('') + '</div></div>';
       fb.innerHTML = fh;
@@ -7130,6 +7183,7 @@ function renderIllLib(){
       if (ILLIB.tone && illToneOf(it) !== ILLIB.tone) return false;
       if (ILLIB.layer && illLayersOf(it).indexOf(ILLIB.layer) < 0) return false;
       if (ILLIB.grade && it.sourceConf !== ILLIB.grade) return false;
+      if (ILLIB.power && it.power !== ILLIB.power) return false;
       return true;
     });
     /* #4 랭킹: 검색어가 있으면 관련도(별점 가중 포함) 내림차순으로 정렬 — 넓게 검색해도 잘 맞는 것이 위로 */
@@ -7153,7 +7207,7 @@ function renderIllLib(){
 }
 var ILL_PAGE = 80;
 function illPageReset(){
-  var key = [ILLIB.src, ILLIB.cat, ILLIB.theme, ILLIB.tone, ILLIB.layer, ILLIB.grade, ($('#illQ') && $('#illQ').value || '').trim()].join('|');
+  var key = [ILLIB.src, ILLIB.cat, ILLIB.theme, ILLIB.tone, ILLIB.layer, ILLIB.grade, ILLIB.power, ($('#illQ') && $('#illQ').value || '').trim()].join('|');
   if (ILLIB._key !== key) { ILLIB._key = key; ILLIB.limit = ILL_PAGE; }
 }
 function illMoreHtml(total, shown, unit){
@@ -7162,7 +7216,7 @@ function illMoreHtml(total, shown, unit){
 }
 /* 0건: 다음 할 일을 단추로 — 거른 조건이 있으면 [필터 모두 풀기], 구분이 「전체」가 아니면 [구분을 「전체」로] */
 function illEmptyHtml(){
-  var filtered = !!(ILLIB.cat || ILLIB.theme || ILLIB.tone || ILLIB.layer || ILLIB.grade);
+  var filtered = !!(ILLIB.cat || ILLIB.theme || ILLIB.tone || ILLIB.layer || ILLIB.grade || ILLIB.power);
   var acts = (filtered ? '<button class="btn sub" type="button" data-illact="reset">필터 모두 풀기</button>' : '') +
     (ILLIB.src !== 'all' ? '<button class="btn sub" type="button" data-illact="all">구분을 「전체」로</button>' : '');
   return '<div class="empty qNone">검색 결과가 없습니다.' + (acts ? '<div class="qNoneActs">' + acts + '</div>' : '') + '</div>';
@@ -7179,7 +7233,7 @@ function illEmptyHtml(){
       var nb = illMoreHtml(list.length, ILLIB.limit, unit);
       if (nb) b.outerHTML = nb; else b.remove();
     } else if (a === 'reset') {
-      ILLIB.cat = ILLIB.theme = ILLIB.tone = ILLIB.layer = ILLIB.grade = '';
+      ILLIB.cat = ILLIB.theme = ILLIB.tone = ILLIB.layer = ILLIB.grade = ILLIB.power = '';
       var sel = $('#illCat'); if (sel) sel.value = '';
       renderIllLib();
     } else if (a === 'all') {
@@ -7194,9 +7248,9 @@ function illEmptyHtml(){
   var cat = $('#illCat'); if (cat) cat.addEventListener('change', function(){ ILLIB.cat = cat.value; renderIllLib(); });
   var flt = $('#illFilters'); if (flt) flt.addEventListener('click', function(e){ var c = e.target.closest('.chip'); if (!c) return;
     var fk = c.getAttribute('data-fk'), v = c.getAttribute('data-v') || '';
-    var curV = fk === 'theme' ? ILLIB.theme : (fk === 'tone' ? ILLIB.tone : (fk === 'layer' ? ILLIB.layer : ILLIB.grade));
+    var curV = fk === 'theme' ? ILLIB.theme : (fk === 'tone' ? ILLIB.tone : (fk === 'layer' ? ILLIB.layer : (fk === 'power' ? ILLIB.power : ILLIB.grade)));
     var next = (v === '' || curV === v) ? '' : v;
-    if (fk === 'theme') ILLIB.theme = next; else if (fk === 'tone') ILLIB.tone = next; else if (fk === 'layer') ILLIB.layer = next; else ILLIB.grade = next;
+    if (fk === 'theme') ILLIB.theme = next; else if (fk === 'tone') ILLIB.tone = next; else if (fk === 'layer') ILLIB.layer = next; else if (fk === 'power') ILLIB.power = next; else ILLIB.grade = next;
     renderIllLib(); });
   var box = $('#illResults'); if (box) box.addEventListener('click', function(e){
     var b = e.target.closest('.illInsertU'); if (!b) return; e.preventDefault();
@@ -7267,6 +7321,7 @@ function dailyStore(){ try { return JSON.parse(localStorage.getItem('tsa.dailyIl
 function dailySave(st){ try { localStorage.setItem('tsa.dailyIll', JSON.stringify(st)); } catch (e){} }
 function dailyPick(pool){
   var today = todayLocal_(), st = dailyStore();
+  var strong = pool.filter(function(it){ return it.power !== 'C'; }); if (strong.length >= 100) pool = strong;   /* v806 */
   var byKey = {}; pool.forEach(function(it){ byKey[it.key] = it; });
   if (st.date === today && st.keys && st.keys.length){
     var cur = st.keys.map(function(k){ return byKey[k]; }).filter(Boolean);
@@ -7303,12 +7358,16 @@ function dailyPick(pool){
     }
   } catch (e){}
   /* 나머지: 카테고리가 겹치지 않게 우선 채움(1차), 부족하면 순서대로(2차) */
-  var usedCat = {}; picks.forEach(function(p){ usedCat[p.category] = 1; });
-  for (var pass = 0; pass < 2 && picks.length < 3; pass++){
+  var usedCat = {}, usedBook = {}; picks.forEach(function(p){ usedCat[p.category] = 1; if (illBookOf(p)) usedBook[illBookOf(p)] = 1; });
+  /* v806: 하루 세 편이 한 책(로마인 이야기가 열에 넷)으로 몰리지 않게 책도 겹치지 않도록, 적어도 한 편은 오래 남을 이야기(A)로 */
+  var needA = !picks.some(function(p){ return p.power === 'A'; }) && unseen.some(function(x){ return x.power === 'A'; });
+  for (var pass = needA ? -1 : 0; pass < 2 && picks.length < 3; pass++){
     for (var k2 = 0; k2 < unseen.length && picks.length < 3; k2++){
-      var it2 = unseen[k2];
-      if (pass === 0 && usedCat[it2.category]) continue;
-      picks.push(it2); usedCat[it2.category] = 1; unseen.splice(k2, 1); k2--;
+      var it2 = unseen[k2], bk2 = illBookOf(it2);
+      if (pass < 0 && it2.power !== 'A') continue;
+      if (pass < 1 && (usedCat[it2.category] || (bk2 && usedBook[bk2]))) continue;
+      picks.push(it2); usedCat[it2.category] = 1; if (bk2) usedBook[bk2] = 1; unseen.splice(k2, 1); k2--;
+      if (pass < 0) break;
     }
   }
   picks.forEach(function(p){ if (seenArr.indexOf(p.key) < 0) seenArr.push(p.key); });
@@ -13271,6 +13330,7 @@ function illScoreOne(ctx, iv, it, rs, ts){   /* rs·ts = 별점·주제 저장�
   }
   var _r = illRateFor(it.key, rs);   /* C3: 별점 가중 — 잘 먹힘 우선, 다시 안 씀 강등 */
   if (_r === 2) sc += 2; else if (_r === 0) sc -= 4;
+  if (sc > 0){ if (it.power === 'A') sc += 1.5; else if (it.power === 'C') sc -= 1; }   /* v806 소재 힘 — 맞는 예화들 사이에서만 앞뒤를 가른다 */
   return sc;
 }
 /* ctx(대지·핵심메시지·직전내용 등 텍스트)와 본문 ref로 소장 예화(라이브러리+인박스) 상위 후보를 뽑는다. */
@@ -13291,7 +13351,11 @@ function illPickCandidates(ctx, refStr, max){
     if (sc > 0) out.push({ sc: sc, it: it });
   });
   out.sort(function(a, b){ return b.sc - a.sc; });
-  return out.slice(0, max || 18);
+  /* v806: 한 책이 후보를 다 채우지 않게 책마다 셋에 하나까지 — 모자라면 넘친 것으로 채운다 */
+  max = max || 18;
+  var cap = Math.max(3, Math.ceil(max / 3)), bc = {}, top = [], rest = [];
+  out.forEach(function(c){ var b = illBookOf(c.it); if (b && (bc[b] = (bc[b] || 0) + 1) > cap) rest.push(c); else top.push(c); });
+  return top.slice(0, max).concat(top.length < max ? rest.slice(0, max - top.length) : []).sort(function(a, b){ return b.sc - a.sc; });
 }
 var P_ILLUS_PICK = [
 '당신은 영락교회 담임 설교자(목사님)의 예화 비서다. 입력(JSON)에는 대지 맥락(본문·핵심메시지·대지·직전내용·예화역할)과, 목사님이 이미 소장한 예화 서랍의 후보 목록(서랍후보: 번호·제목·강조메시지·내용앞부분·재사용)이 온다.',
@@ -24645,14 +24709,15 @@ var P_OCR = '이미지는 설교 예화 자료(책 페이지·메모·캡처)다
 /* 인박스에 들어오는 예화 원문(텍스트/OCR)을 극적 스토리로 강화하고
    강조메시지·연결 성경본문을 함께 도출한다. (설정에 Claude API 키 필요) */
 var P_ENHANCE = '당신은 설교 예화를 다듬는 편집자다. 입력된 예화 원문을 다음 원칙으로 강화한다.\n'
-  + '0) 예화의 힘은 추상적 메시지를 일상에서 경험하는 구체적 사실·경험적 정보와 연결해 청중의 삶으로 가깝고 빠르게 가져오는 데 있다. 따라서 원문에 담긴 구체적 디테일 — 인물의 이름·직함, 숫자·연도·금액·기간, 지명·장소, 사물·행동·감각적 묘사, 실제 대사·인용 — 을 빼지 말고 최대한 살려서 각색한다. 디테일을 뭉뚱그려 추상화하지 말 것.\n'
+  + '0) 예화의 힘은 추상적 메시지를 일상에서 경험하는 구체적 사실·경험적 정보와 연결해 청중의 삶으로 가깝고 빠르게 가져오는 데 있다. 따라서 원문에 담긴 구체적 디테일 — 인물의 이름·직함, 숫자·연도·금액·기간, 지명·장소, 사물·행동·감각적 묘사, 실제 대사·인용 — 가운데 결정적 장면을 살리는 것은 빼지 말고 그대로 살려서 각색한다. 디테일을 뭉뚱그려 추상화하지 말 것.\n'
   + '0-1) ★주인공 소개(2026-10-11 목사님 기준): 예화가 힘을 가지려면 "이 이야기의 주인공은 어떤 사람이고, 그의 이런 특성은 언제 어떤 상황에서 만들어졌는가"의 흐름이 있어야 한다. 첫머리에서 주인공(배경지식·인용문이면 그 대상·말한 사람)의 이름·신분(직업·국적·나이)·시대·장소를 원문이 주는 만큼 밝히고, 그 특성·사건이 생긴 배경을 잇는다. "그는/한 남자는"처럼 익명으로 시작하지 않는다(원문에도 이름이 없을 때만 원문이 소개하는 그대로). 목표는 목사님이 원 출처를 다시 찾아보지 않아도 되는 예화 — 출처(책·저자·전한 사람)가 있으면 이야기 안에서 한 번 밝힌다.\n'
-  + '1) 극적 구조: 주인공 소개·배경 → 구체적 장면 → 긴장 → 반전(뒤집힘) → 한 문장 펀치라인.\n'
+  + '0-2) ★간결과 흐름(2026-12-29 목사님 기준): 예화는 간결하되 논리나 감동의 흐름이 분명해 메시지로 힘있게 이어져야 한다. 이야기는 하나만 — 메시지로 가는 데 쓰이지 않는 이름·숫자·지명·책 설명·후일담은 덜어낸다. 끝은 두세 문장으로 ①결정적 장면이 보여 준 것을 짚고 ②하나님이 하신 일이나 말씀으로 잇고 ③청중에게 건넨다. 격언 한 줄로 끝내거나 처세·교훈에서 멈추지 않는다.\n'
+  + '1) 극적 구조: 주인공 소개·배경 → 구체적 장면 → 긴장 → 반전(뒤집힘) → 다리와 착지.\n'
   + '2) 사실 보존: 원문의 인물·인용·연도·수치·지명 같은 사실을 절대 바꾸거나 지어내지 않는다. 장면 묘사는 보강하되 없는 사실을 날조하지 않는다. 원문이 제시한 고유명사는 의심스러워도 임의로 일반화하지 말고 원문대로 살린다.\n'
   + '3) 단문·그림언어: 만연체 금지, 한 문장에 생각 하나. "여러분" 호출과, 청중에게 던지는 마지막 질문/도전 한 문장을 포함한다.\n'
   + '4) 강조메시지: 본문이 지지하는 범위에서 명제형 1~2문장.\n'
   + '5) 연결 성경본문: 메시지를 실제로 지지하는 개역개정 절 단위 본문 3~5개("책 장:절-절" 형식). 견강부회(eisegesis) 금지. 원문이 특정 성구를 인용하면 반드시 포함한다.\n'
-  + '출력은 JSON 객체 하나만, 코드블록 없이: {"제목":"...","강화스토리":"공백 포함 350~700자(원문이 풍부하면 900자까지), 첫머리에 주인공 소개, 원문의 구체적 디테일을 살릴 것","강조메시지":"...","연결성경본문":["빌립보서 2:9-11","..."],"키워드":"쉼표, 구분","출처":"원문에 단서 있으면, 없으면 빈 문자열"}'
+  + '출력은 JSON 객체 하나만, 코드블록 없이: {"제목":"...","강화스토리":"공백 포함 350~600자(이야기가 풍부하면 700자까지), 첫머리에 주인공 소개, 결정적 장면의 구체적 디테일을 살릴 것","강조메시지":"...","연결성경본문":["빌립보서 2:9-11","..."],"키워드":"쉼표, 구분","출처":"원문에 단서 있으면, 없으면 빈 문자열"}'
   + VERSE_FULL_RULE;
 
 async function enhanceIllustration(rawText, hintSource){
@@ -40474,7 +40539,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v805';
+var APP_VER = 'v806';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
