@@ -5954,7 +5954,7 @@ function illustLoad(){
   return ILLUST._p;
 }
 function illustIndexReady(j){
-  ILLUST.items = j.items; ILLUST.byId = {}; ILLUST.shards = j.shards || []; ILLUST.alias = j.alias || {};
+  ILLUST.items = j.items; ILLUST.byId = {}; ILLUST.shards = j.shards || []; ILLUST.alias = j.alias || {}; ILLUST.was = j.was || [];
   var bm = devoBookIdxMap(), ivs = [];
   j.items.forEach(function(it){
     ILLUST.byId[it.id] = it;
@@ -6561,7 +6561,7 @@ function illNormT(s){ return String(s || '').toLowerCase().replace(/[\s "'“”
    걸러낸다 — 제목만 같고 내용이 다르면 기록하지 않는다(둘 다 정규화 텍스트 기준). */
 function illStoryOverlap(storyN, hayN){
   if (!storyN || !hayN) return false;
-  var n = Math.min(storyN.length, 800);
+  var n = Math.min(storyN.length, 2400);   /* 부르는 쪽이 800자로 자른다. 옛 글을 함께 싣는 편(illWasStory)만 더 길다 (v807) */
   if (n < 20) return n >= 8 && hayN.indexOf(storyN.slice(0, n)) >= 0;
   for (var i = 0; i + 20 <= n; i += 10){
     if (hayN.indexOf(storyN.slice(i, i + 20)) >= 0) return true;
@@ -6571,6 +6571,13 @@ function illStoryOverlap(storyN, hayN){
 /* compose의 예화 블록 → 라이브러리(json) 예화 id 역해석.
    srcKey(lib:) = 확실. 제목 폴백은 (a) 정규화 완전일치(본문 있으면 유사성까지 확인),
    (b) 포함일치는 블록 본문이 story와 실제로 겹칠 때만 — 성경 어구형 제목 오탐 차단. */
+/* v807 바로잡기 전 제목 — ill-index.json 의 was = [[옛 제목, id, 옛 글]] (원본 total-sermon/tools/illustration_was.json).
+   2026-12-29 서랍 정리에서 제목 544편을 바로잡고 165편을 합쳤다. 옛 원고의 예화 블록은 srcKey 가 없어 제목으로 잇는데,
+   옛 제목이 도서관에 없으면 사용 기록·지난 예화 회고가 끊긴다. 글이 많이 바뀐 편은 옛 글도 함께 견준다. */
+function illWasStory(w){
+  var it = ILLUST.byId && ILLUST.byId[w[1]];
+  return (w[2] ? illNormT(w[2]).slice(0, 1500) + '|' : '') + illNormT(String((it && it.story) || '')).slice(0, 800);
+}
 /* 라이브러리 제목 정규화 색인(제목→id, 제목→story) — 제목 폴백 매칭이 공유한다.
    ★ 색인 무효화에 "전문(story) 병합 여부"를 함께 넣는다 (v547).
    v444 샤드 분리 뒤로 부팅 직후에는 story 가 비어 있는데, 그때 만든 색인을 항목 수가
@@ -6584,6 +6591,10 @@ function illNormIdx(){
     ILLUST.items.forEach(function(x){
       var k = illNormT(x.title);
       if (k.length >= 4 && !norm.map[k]){ norm.map[k] = x.id; norm.story[k] = illNormT(String(x.story || '')).slice(0, 800); }
+    });
+    (ILLUST.was || []).forEach(function(w){   /* 옛 제목 — 지금 제목과 부딪히면 지금 제목이 이긴다 */
+      var k = illNormT(w[0]);
+      if (k.length >= 4 && (!norm.map[k] || norm.map[k] === w[1])){ norm.map[k] = w[1]; norm.story[k] = illWasStory(w); }
     });
     ILLUST._normIdx = norm;
   }
@@ -7642,6 +7653,9 @@ async function illBackfillUsage(){
       var nt = illNormT(it.title);
       if (nt.length >= 6) cand.push({ key: it.key, title: String(it.title || '').trim(), nt: nt,
         sn: illNormT(String(it.story || '')).slice(0, 800) });
+    });
+    (ILLUST.was || []).forEach(function(w){   /* 옛 제목으로 적힌 원고도 찾는다 (v807) */
+      var nt = illNormT(w[0]); if (nt.length >= 6) cand.push({ key: 'lib:' + w[1], title: String(w[0] || '').trim(), nt: nt, sn: illWasStory(w) });
     });
     var recIdea = 0, recLib = 0, hitSermons = 0, scanned = 0;
     for (var si = 0; si < sermons.length; si++){
@@ -40539,7 +40553,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v806';
+var APP_VER = 'v807';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
