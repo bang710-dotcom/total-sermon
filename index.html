@@ -326,6 +326,11 @@ button.chip{font-family:inherit;line-height:inherit}   /* v708: 검색 범위 �
 }
 .b-sermon{background:var(--accent-soft);color:var(--accent)}.b-idea{background:var(--gold-soft);color:var(--accent2)}
 .b-state{background:var(--card2);color:var(--dim);border:1px solid var(--line)}
+/* 본문연구 「내 메모」 칩 — 설교 빨강 · 노트 초록 · 주석 파랑. 성경앱 본문 칩(.memo-kind-*)과 같은 색 (v818) */
+.b-mk-sermon{background:rgba(255,110,135,.2);color:#ff9dab}.b-mk-note{background:rgba(80,200,125,.2);color:#7fd69b}.b-mk-study{background:rgba(95,155,255,.22);color:#93c0ff}
+:is(html[data-theme="light"],html[data-theme="sepia"]) .b-mk-sermon{background:rgba(208,48,80,.15);color:#a01f38}
+:is(html[data-theme="light"],html[data-theme="sepia"]) .b-mk-note{background:rgba(34,150,84,.17);color:#165c36}
+:is(html[data-theme="light"],html[data-theme="sepia"]) .b-mk-study{background:rgba(44,104,210,.15);color:#1d4a96}
 .empty{text-align:center;color:var(--dim);padding:38px 0;font-size:var(--fs-body)}
 .dupbox{border:1px solid var(--warn);background:var(--warn-bg);border-radius:var(--r-md);padding:10px 12px;margin-top:10px;font-size:var(--fs-md)}
 .dupbox h4{color:var(--warn);font-size:var(--fs-md);margin-bottom:6px}
@@ -10733,8 +10738,8 @@ function studyRenderPane(){
       hits.sort(function(a, b){ return String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')); });
       if (!hits.length){ pane.innerHTML = '<div class="cnt">이 구간과 겹치는 내 메모가 없습니다. (성경앱에서 절에 메모를 달면 여기 나타납니다)</div>'; return; }
       pane.innerHTML = '<div class="cnt" style="margin-bottom:8px">이 구간과 겹치는 내 메모 ' + hits.length + '건 (성경앱 동기화)</div>' + hits.map(function(m){
-        var kind = (m.kind === '노트') ? '노트' : '설교';
-        return '<div class="sworddef"><div class="swh"><span class="badge ' + (kind === '노트' ? 'b-state' : 'b-idea') + '">' + kind + '</span> <b>' + esc(m.title || m.ref || '') + '</b> <span class="cnt" style="margin:0">' + esc(String(m.ref || '')) + (m.updatedAt ? ' · ' + esc(String(m.updatedAt).slice(0, 10)) : '') + '</span></div>'
+        var kind = /^study-/.test(String(m.id || '')) ? ['주석', 'study'] : (m.kind === '노트') ? ['노트', 'note'] : ['설교', 'sermon'];   /* 이름 규칙 = 성경앱 chipLabel */
+        return '<div class="sworddef"><div class="swh"><span class="badge b-mk-' + kind[1] + '">' + kind[0] + '</span> <b>' + esc(m.title || m.ref || '') + '</b> <span class="cnt" style="margin:0">' + esc(String(m.ref || '')) + (m.updatedAt ? ' · ' + esc(String(m.updatedAt).slice(0, 10)) : '') + '</span></div>'
           + '<div class="swd" style="white-space:pre-wrap">' + esc(String(m.memo || '')) + '</div></div>';
       }).join('');
     }).catch(function(e){
@@ -40653,7 +40658,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v817';
+var APP_VER = 'v818';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
