@@ -40563,7 +40563,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v808';
+var APP_VER = 'v809';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
@@ -45383,11 +45383,26 @@ function cmReveal(el){
     var j = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : e.key === 'ArrowDown' ? (i + 1) % n : (i - 1 + n) % n;
     e.preventDefault(); L[j].focus();
   });
+  /* v809 메뉴가 화면이나 스크롤 상자(#lbtPane 등 overflow 가 걸린 조상) 밖으로 나가면 그 안으로 밀어 넣는다 —
+     옆에 Ask 패널을 열어 창이 좁아지면 오른쪽 맞춤 메뉴(LTC 교안 ▾)의 왼쪽이 상자에 잘렸다. */
+  function place(m){
+    m.style.transform = ''; m.style.width = ''; m.style.minWidth = '';
+    var lo = 8, hi = window.innerWidth - 8;
+    for (var p = m.parentElement; p && p !== document.body; p = p.parentElement) {
+      if (getComputedStyle(p).overflowX !== 'visible') { var pr = p.getBoundingClientRect(); lo = Math.max(lo, pr.left + 4); hi = Math.min(hi, pr.left + p.clientWidth - 4); }
+    }
+    if (hi - lo < 120) return;
+    var r = m.getBoundingClientRect();
+    if (r.width > hi - lo) { m.style.minWidth = '0'; m.style.width = (hi - lo) + 'px'; r = m.getBoundingClientRect(); }
+    var dx = r.left < lo ? lo - r.left : r.right > hi ? hi - r.right : 0;
+    if (dx) m.style.transform = 'translateX(' + Math.round(dx) + 'px)';
+  }
+  window.addEventListener('resize', function(){ Array.prototype.forEach.call(document.querySelectorAll('.cmMenu:not([hidden])'), place); });
   document.addEventListener('click', function(e){
     var t = e.target.closest('[data-cmmenu]');
     if (t){ var m = document.getElementById(t.dataset.cmmenu); if (!m) return;
       var open = m.hidden; closeAll(m); m.hidden = !open; t.setAttribute('aria-expanded', open ? 'true' : 'false');
-      if (open) { refresh(m); var f = items(m)[0]; if (f) try { f.focus({ preventScroll: true }); } catch (e2) {} }
+      if (open) { refresh(m); place(m); var f = items(m)[0]; if (f) try { f.focus({ preventScroll: true }); } catch (e2) {} }
       return; }
     var msw = e.target.closest('.cmMenu .cmxSw');
     if (msw){ e.preventDefault(); flipMirror(msw); return; }
