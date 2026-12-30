@@ -94,6 +94,21 @@ def undefined_calls(src, others):
     return sorted(out)
 
 
+def swallowed_defs(src):
+    """→ [(줄, 이름)] 줄 머리에서 만든 것(var·function)이 주석에 들어가 버렸는데 주석 밖에서는 그 이름을 쓰는 것(대문자가 섞인 이름만).
+    문법은 맞아서 그대로 배포되고, 그 이름을 처음 쓰는 줄에서 스크립트가 멈춘다 — v810(2026-12-30)은 주석의 닫는 */ 가 빠져
+    var POINT_CHANGE_RULE 이 주석에 먹혔고 앱이 빈 화면으로 켜졌다."""
+    code = re.sub(r'/\*.*?\*/|(?<=[\s;,{}()])//[^\n]*', lambda m: '\n' * m.group(0).count('\n'), src, flags=re.S)     # 주석은 뺀다
+    live = set(re.findall(r'\b(?:var|let|const|function)\s+([A-Za-z_$][\w$]*)', code, re.A))
+    used = set(re.findall(r'[A-Za-z_$][\w$]*', code, re.A))
+    out = set()
+    for m in re.finditer(r'^(?:var\s+|(?:async\s+)?function\s+)([A-Za-z_$][\w$]*)', src, re.M | re.A):
+        n = m.group(1)
+        if n != n.lower() and n not in live and n in used:
+            out.add((src.count('\n', 0, m.start()) + 1, n))
+    return sorted(out)
+
+
 # ── 자바스크립트 문법: 브라우저의 보통 스크립트로 읽히는지만 본다(실행하지 않는다) ──
 _NODE = r'''
 const fs = require('fs'), vm = require('vm'), out = [];
@@ -223,6 +238,10 @@ def check(root):
         if calls:
             bad.append('index.html 이 아직 없는 함수를 부릅니다: %s%s — 만드는 중이면 곧 풀립니다. 실제로 있는 함수이거나 글 속의 이름이면, 주석에 그 이름을 괄호 없이 한 번 적으면 통과합니다'
                        % (', '.join('%s()(%d줄)' % (n, ln) for ln, n in calls[:4]), ' 외 %d개' % (len(calls) - 4) if len(calls) > 4 else ''))
+        gone = swallowed_defs(main)
+        if gone:
+            bad.append('index.html 에서 만든 것이 주석에 들어가 버렸습니다: %s%s — 그 위 주석의 닫는 */ 가 빠졌는지 보십시오. 일부러 막아 둔 것이면 그 줄 머리에 // 를 붙이면 통과합니다'
+                       % (', '.join('%s(%d줄)' % (n, ln) for ln, n in gone[:4]), ' 외 %d개' % (len(gone) - 4) if len(gone) > 4 else ''))
 
     # 버전 두 곳이 같은가
     a = re.findall(r"var APP_VER = '(v\d+)'", main)
