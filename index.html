@@ -40651,7 +40651,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v815';
+var APP_VER = 'v816';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
@@ -42627,6 +42627,12 @@ function occKnobPaint(){
   function sysFor(pg, forceAg){
     /* v739 설교양식 B형 — A형 소개·「대지 = 변화의 지침」·A형 말투 규칙 대신 B형 지침(FORM_B_AGENT_BASE·AI_TELL_EDIT_RULE_B) */
     var formB = (typeof isFormB === 'function') && isFormB() && typeof FORM_B_AGENT_BASE === 'string';
+    /* v816 대화에서 개요를 바로 청하실 때(2026-12-31 목사님 「Ask 창에 바로 요청할 때도 적용되게 해줘」) — A형 지침에서 OUTLINE_WAY_RULE 바로 앞에 붙는 머리말.
+       맥 앱 Ask 패널은 SOUL.md 가 설교 산출물을 total-sermon-outputs 스킬로 보내는데, 그 스킬의 프롬프트 모음(v394)에 옛 개요 규칙(대지 3개 · 제목 원칙 · 적용 = 결단)이 남아 있었다.
+       그래서 어느 쪽이 앞서는지를 여기 적는다(스킬에도 같은 말을 넣었다 — Dropbox/total-sermon/ask/skills/total-sermon-outputs).
+       TEXT_FIDELITY_RULE 은 v650 때 설교 대화에 넣지 않았으나, OUTLINE_WAY_RULE 머리가 「아래 「본문이 말하는 바에서만」 안에서」라고 가리키므로 그 뒤에 붙인다.
+       ⚠ 마지막 문장(직접 세우신 것은 바꾸지 않는다)은 빼지 말 것 — 목사님은 개요를 직접 세우고 검토만 청하시는 때가 많다. */
+    var outlineAsk = '\n★대화에서 개요를 바로 청하실 때(공통·필수): 목사님이 설교 개요·설교 주제 선택지·시리즈 계획·상황 설교 구상·대지 초안을 이 대화에서 바로 청하시면, 앱의 개요 단추가 쓰는 것과 같은 아래 두 규칙(「본문에서 메시지와 대지를 세우고 청중에게 잇는 방식」「본문이 말하는 바에서만」)대로 세운다. 스킬·기억·옛 프롬프트 문서에 적힌 대지 수(「3개」)·제목 유형(질문형·후크형)·적용의 꼴(「나」의 결단문)이 이 두 규칙과 다르면 이 두 규칙을 따른다. 드리는 형식(몇 벌인지, 서론·결론을 붙이는지, 글인지 표인지)은 청하신 대로 하고, 「주제근거」 칸이 없는 형식이면 그 짜임을 서론의 짜임으로 쓴다. 본문의 개역개정 글자를 읽을 수 있으면(앱 도구) 세우기 전에 먼저 읽는다. 목사님이 직접 세우신 메시지·대지·해석은 고쳐 달라고 하신 부분이 아니면 이 규칙에 맞춘다고 바꾸지 않는다.';
     var base = formB ? FORM_B_AGENT_BASE
       + (typeof REPEAT_WORD_RULE === 'string' ? REPEAT_WORD_RULE : '')
       + (typeof AI_TELL_EDIT_RULE_B === 'string' ? AI_TELL_EDIT_RULE_B : '')
@@ -42638,7 +42644,7 @@ function occKnobPaint(){
       + (typeof REPEAT_WORD_RULE === 'string' ? REPEAT_WORD_RULE : '')
       + (typeof METAPHOR_AXIS_RULE === 'string' ? METAPHOR_AXIS_RULE : '')
       + (typeof POINT_CHANGE_RULE === 'string' ? POINT_CHANGE_RULE : '')
-      + (typeof OUTLINE_WAY_RULE === 'string' ? OUTLINE_WAY_RULE : '')   /* v815 개요를 세워 드릴 때 — 본문에서 메시지·대지를 세우고 청중에게 잇는 방식 */
+      + (typeof OUTLINE_WAY_RULE === 'string' ? outlineAsk + OUTLINE_WAY_RULE + (typeof TEXT_FIDELITY_RULE === 'string' ? TEXT_FIDELITY_RULE : '') : '')   /* v815 개요를 세워 드릴 때 — 본문에서 메시지·대지를 세우고 청중에게 잇는 방식 · v816 머리말(outlineAsk) + 「본문이 말하는 바에서만」 */
       + (typeof VOICE_RULE === 'string' ? VOICE_RULE + VOICE_FLOW_RULE + VOICE_KIND_RULE : '')   /* v809 목사님 말투·논리 흐름 — AI_TELL_EDIT_RULE ⑴ 이 「위 목사님 말투」를 가리키므로 그 앞에 */
       + (typeof AI_TELL_EDIT_RULE === 'string' ? AI_TELL_EDIT_RULE : '')   /* v705: 작성창 원고를 쓰거나 고칠 때 AI 말투 줄이기 */
       + (typeof sermonLenText === 'function' ? ' 설교 시간을 말씀하지 않으신 전체 원고 초안은 A형 기본 분량인 실제 설교 약 ' + FORM_A_DEFAULT_MIN + '분 = ' + sermonLenText(FORM_A_DEFAULT_MIN) + '로 씁니다.' : '');   /* v764 A형 기본 분량 */
@@ -42717,6 +42723,7 @@ function occKnobPaint(){
     ['본문연구', [
       ['openStudy(성구)', "본문연구 열기(예: '로마서 5:1-11')"],
       ['openScripture(성구)', '성경 본문 보기'],
+      ['biblePassage(성구, 최대 절 수)', "await — 개역개정 본문 글자(줄마다 「장:절 본문」, 예: await biblePassage('창 6:1-13', 80)). 개요·대지를 세우기 전이나 인용을 대조할 때"],   /* v816 */
       ['studyAiSynth()', 'AI 정리(비용)']]],
     ['예화', [
       ['renderIllLib()', "예화 도서관 다시 그리기 — 검색은 document.querySelector('#illQ').value = '말' 뒤에"],
