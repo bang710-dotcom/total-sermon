@@ -3536,7 +3536,7 @@ body.focusMode #refInsBar{bottom:72px}
           <option value="side">사이드 16:9만 (1920×1080)</option>
         </select>
         <div class="setHl"><label for="imgTopBandSel">1부 예배용 상단 띠</label><button class="hlpBtn" type="button" aria-expanded="false" title="도움말"><svg class=ico aria-hidden=true><use href=#i-info></use></svg></button></div>
-        <div class="hlpTx" hidden>프로젝터가 설교자 뒤 스크린에 비치는 공간용입니다. 1920×1080 화면의 위 1/3(1920×360)에만 그림을 넣고 아래 2/3는 검은색으로 둡니다. 「함께 만들기」면 위 규격에 더해 top-1920x1080 폴더에 한 벌(PNG)이 더 생깁니다. 그림은 새로 생성하지 않고 같은 배경에서 가로로 긴 띠를 잘라 씁니다 — 자를 높이는 AI가 그림마다 인물 머리와 주제를 보고 정합니다. 본문이 길어 띠에 다 들어가지 않으면 같은 번호로 쪽을 나눕니다(05.png · 05-2.png).</div>
+        <div class="hlpTx" hidden>프로젝터가 설교자 뒤 스크린에 비치는 공간용입니다. 1920×1080 화면의 위 1/3(1920×360)에만 그림을 넣고 아래 2/3는 검은색으로 둡니다. 「함께 만들기」면 위 규격에 더해 한 벌(PNG)이 더 생기고, 본당용 zip과 섞이지 않게 「1부예배용」 zip으로 따로 저장합니다. 1부 담당자에게는 그 파일만 보내면 됩니다. 그림은 같은 장면을 띠 비율로 한 장 더 그립니다. 본문이 길어 띠에 다 들어가지 않으면 같은 번호로 쪽을 나눕니다(05.png · 05-2.png).</div>
         <select id="imgTopBandSel">
           <option value="off">만들지 않음 (기본)</option>
           <option value="on">함께 만들기 (1920×1080 · 위 360만 그림)</option>
@@ -31243,7 +31243,10 @@ async function reqOrDownload(id, type, meta){
           el.download = a.hit.name;
           el.click();
           setTimeout(function(){ URL.revokeObjectURL(el.href); }, 4000);
-          toast('받기 시작: ' + a.hit.name + ' (폴더의 최신본)');
+          var tn = '', tf = null;
+          if (type === '이미지생성') { tn = topZipName(a.hit.name); try { tf = await (await a.hit.dir.getFileHandle(tn)).getFile(); } catch (e1) {} }   /* v821 1부 예배용 zip 도 함께 */
+          if (tf) setTimeout(function(){ var e2 = document.createElement('a'); e2.href = URL.createObjectURL(tf); e2.download = tn; e2.click(); setTimeout(function(){ URL.revokeObjectURL(e2.href); }, 4000); }, 600);
+          toast('받기 시작: ' + a.hit.name + (tf ? ' · ' + tn : '') + ' (폴더의 최신본)');
         } catch (e) { toast('파일을 읽지 못했습니다 — 삭제·이동되었을 수 있습니다: ' + e.message); checkAssets(id).then(refreshReqBtns); }
         return;
       }
@@ -37760,6 +37763,24 @@ async function bandGen(bg, cut){
   bg._band = (got && got.canvas) || null;
   if (!bg._band) try { console.warn('[상단 띠] #' + cut.n + ' 띠 그림을 따로 그리지 못해 본당 그림을 잘라 씁니다 —', _imgLastErr); } catch (e2) {}
 }
+/* v821 1부 예배용 zip 은 본당 zip 과 따로 저장한다(담당자가 달라 이메일을 따로 보낸다 — 목사님).
+   본당 zip 과 같은 폴더·같은 이름에 「백스테이지」만 「1부예배용」으로 — 짝은 이름으로 찾는다. 안의 그림은 폴더 없이 NN.png.
+   앱 안에서는 예전처럼 한 zip(top-1920x1080/ 폴더)으로 다룬다: 읽을 때 합치고(loadImgSetZip) 저장할 때 가른다(imgZipSplit). */
+function topZipName(name){ return (name.normalize ? name.normalize('NFC') : name).replace('백스테이지', '1부예배용'); }
+async function imgZipSplit(zip){
+  var main = new window.JSZip(), top = new window.JSZip(), n = 0, o = { type: 'blob', compression: 'STORE' };
+  Object.keys(zip.files).forEach(function(k){
+    if (k.indexOf(TOP_DIR) !== 0) main.files[k] = zip.files[k];
+    else if (!zip.files[k].dir) { top.files[k.slice(TOP_DIR.length)] = zip.files[k]; n++; }
+  });
+  return { main: await main.generateAsync(o), top: n ? await top.generateAsync(o) : null };
+}
+/* 본당 zip(mainName) 옆에 1부 zip 을 쓴다. 띠 그림이 하나도 없으면(blob 없음) 남아 있던 옛 짝을 지운다 */
+async function topZipPut(dir, mainName, blob){
+  var nm = topZipName(mainName);
+  if (!blob) { try { await dir.removeEntry(nm); } catch (e) {} return; }
+  var w = await (await dir.getFileHandle(nm, { create: true })).createWritable(); await w.write(blob); await w.close();
+}
 /* v789 zip 의 상단 띠 판(top-1920x1080/NN.png) 위 360 을 그 번호 그림의 띠 원본으로 붙인다 — 본문 컷을 zip 에서 다시 파생할 때.
    띠 판이 없으면(띠를 끈 채 만든 zip) null → 예전처럼 본당 그림을 잘라 쓴다 */
 async function zipBandAttach(zip, n, cv){
@@ -37992,11 +38013,15 @@ async function generateImageSetFromCuts(id, meta, cuts, TK, pick){   /* v791 pic
   if (!made) throw new Error('생성 실패: ' + (fail.join(', ') || '알 수 없음'));
   setGenStage('압축·저장 중… (' + made + '장)');
   var nm = imgDataNames(meta);
-  var blobZ = await out.generateAsync({ type: 'blob', compression: 'STORE' });
-  await saveBlobToResults(blobZ, nm.backstagePrefix + '_' + made + '장.zip', TK);
+  var z = await imgZipSplit(out), zn = nm.backstagePrefix + '_' + made + '장.zip';   /* v821 1부 예배용은 zip 을 따로 */
+  await saveBlobToResults(z.main, zn, TK);
+  if (z.top) {
+    await new Promise(function(r){ setTimeout(r, 600); });   /* 폴더가 없어 내려받기로 줄 때 두 번째가 묻히지 않게(dlOutputs 와 같은 간격) */
+    await saveBlobToResults(z.top, topZipName(zn), TK);
+  } else if (canFolderSave()) { try { await topZipPut(await resultsTodayDir(), zn, null); } catch (e) {} }   /* 띠를 끄고 다시 만들었으면 같은 이름의 옛 1부 zip 을 남기지 않는다 */
   hideGenOverlay(); renderSyncState();
   if (id) { aiMarkDone(id, '이미지생성', '앱 직접 생성(' + made + '장)'); try { await apiPost({ action: 'add', sheet: 'outputs', data: { '설교ID': id, '유형': '이미지생성', '상태': '완료', '링크': '', '비고': '앱 직접 생성(' + made + '장)' } }); } catch (e) {} }
-  toast('이미지 세트 저장 완료 — ' + made + '장 × ' + targets.length + '벌(' + targets.map(function(T){ return T.s.label; }).join(' + ') + ')' + (fail.length ? (' · 누락 ' + fail.length) : '') + ' · [아웃풋]에서 확인');
+  toast('이미지 세트 저장 완료 — ' + made + '장 × ' + targets.length + '벌(' + targets.map(function(T){ return T.s.label; }).join(' + ') + ')' + (z.top ? ' · 1부 예배용은 zip 따로' : '') + (fail.length ? (' · 누락 ' + fail.length) : '') + ' · [아웃풋]에서 확인');
   var subs = warn.filter(function(w){ return w.indexOf('상단 띠') < 0; }).map(function(w){ return w.split('(')[0]; });   /* v797 원래 장면이 아닌 컷은 번호를 알린다 — 「폴백 6」만으로는 어느 컷인지 몰랐다 */
   var note = [];
   if (_agyNext) note.push((agyLimited() ? 'Google 구독의 그림 한도가 차서(' + agyResetTxt() + ' 풀림) ' : 'Google 구독으로 그리지 못한 ') + _agyNext + '장은 ' + nbModelName(nbModel()) + '(유료)로 그렸습니다.');
@@ -38065,6 +38090,12 @@ async function loadImgSetZip(meta){
   try {
     var f = await hit.h.getFile();
     var zip = await window.JSZip.loadAsync(await f.arrayBuffer());
+    /* v821 따로 저장한 1부 zip 을 top-1920x1080/ 로 합친다(v820 까지는 본당 zip 안에 있었다 — 그 안에 있는 번호는 그것을 쓴다) */
+    var th = null; try { th = await hit.dir.getFileHandle(topZipName(hit.name)); } catch (e1) {}
+    if (th) {
+      var tz = await window.JSZip.loadAsync(await (await th.getFile()).arrayBuffer());
+      Object.keys(tz.files).forEach(function(k){ if (!tz.files[k].dir && !zip.files[TOP_DIR + k]) zip.files[TOP_DIR + k] = tz.files[k]; });
+    }
     return { zip: zip, name: hit.name, h: hit.h, dir: hit.dir };   /* dir — 이미지 삭제(v683)가 장수를 고친 이름으로 바꿀 때 */
   } catch (e) { return null; }
 }
@@ -38307,8 +38338,7 @@ async function imgZipPutMade(pack, made){
     zipDropCut(pack.zip, made[m].n);
     made[m].files.forEach(function(f){ pack.zip.file(f.dir + tg + (f.sub ? '-' + f.sub : '') + f.ext, f.blob); });
   }
-  var out = await pack.zip.generateAsync({ type: 'blob', compression: 'STORE' });
-  var w = await pack.h.createWritable(); await w.write(out); await w.close();
+  await imgZipSaveAs(pack);   /* v821 */
 }
 /* zip 이 아직 없으면 결과함에 낱장으로 */
 async function imgSaveMadeLoose(meta, made){
@@ -38442,21 +38472,25 @@ function zipRootCount(zip){
   return Object.keys(seen).length;
 }
 /* zip 을 저장한다. 이름의 장수(「…_20장.zip」)가 달라졌으면 같은 폴더에서 새 이름으로 바꾼다
-   (새 이름의 다른 zip 이 이미 있으면 덮지 않고 원래 이름에 그대로 쓴다). 저장한 이름을 돌려준다. */
+   (새 이름의 다른 zip 이 이미 있으면 덮지 않고 원래 이름에 그대로 쓴다). 저장한 이름을 돌려준다.
+   v821 1부 예배용은 옆의 zip 에 따로(topZipPut) — 본당 zip 보다 먼저 쓴다(옛 zip 안에 있던 띠 그림을 옮기다 멈춰도 잃지 않게). */
 async function imgZipSaveAs(pack, count){
-  var out = await pack.zip.generateAsync({ type: 'blob', compression: 'STORE' });
+  var z = await imgZipSplit(pack.zip), out = z.main;
   var name = pack.name, nm = name.normalize ? name.normalize('NFC') : name;
   var nn = (count && /_\d+장\.zip$/i.test(nm)) ? nm.replace(/_\d+장(\.zip)$/i, '_' + count + '장$1') : nm;
   if (nn !== nm && pack.dir){
     var taken = false; try { await pack.dir.getFileHandle(nn); taken = true; } catch (e) {}
     if (!taken){
+      await topZipPut(pack.dir, nn, z.top);
       var h2 = await pack.dir.getFileHandle(nn, { create: true });
       var w2 = await h2.createWritable(); await w2.write(out); await w2.close();
+      await topZipPut(pack.dir, name, null);
       try { await pack.dir.removeEntry(name); } catch (e) {}   /* 못 지워도 새 파일이 더 최근이라 앱은 새 것을 읽는다 */
       pack.name = nn; pack.h = h2;
       return nn;
     }
   }
+  await topZipPut(pack.dir, name, z.top);
   var w = await pack.h.createWritable(); await w.write(out); await w.close();
   return name;
 }
@@ -40690,7 +40724,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v820';
+var APP_VER = 'v821';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
@@ -42291,7 +42325,10 @@ function occKnobPaint(){
       if (!canFolderSave() || !(await dirIf(xHandle))) return null;
       var pre = imgDataNames(meta).backstagePrefixes.map(N);   /* 이 설교의 「…백스테이지_N장.zip」 */
       var hit = await findResultFile(function(n){ var nn = N(n); return /\.zip$/.test(nn) && pre.some(function(p){ return nn.indexOf(p + '_') === 0; }); });
-      return hit ? { files: [await relOf(hit.dir, hit.name)] } : null;
+      if (!hit) return null;
+      var fs = [await relOf(hit.dir, hit.name)], tn = topZipName(hit.name);
+      try { await hit.dir.getFileHandle(tn); fs.push(await relOf(hit.dir, tn)); } catch (e) {}   /* v821 1부 예배용 zip */
+      return { files: fs };
     }
     await checkAssets(id);
     var a = (state.assets[id] || {})[type];
@@ -44126,8 +44163,7 @@ function occKnobPaint(){
     var pack = await loadImgSetZip(S.meta); if (!pack) throw new Error('이미지 zip 을 찾지 못했습니다.');
     (bk.nums || [n]).forEach(function(k){ zipDropCut(pack.zip, k); });
     bk.files.forEach(function(f){ pack.zip.file(f.path, f.blob); });
-    var out = await pack.zip.generateAsync({ type: 'blob', compression: 'STORE' });
-    var w = await pack.h.createWritable(); await w.write(out); await w.close();
+    await imgZipSaveAs(pack);   /* v821 */
     Object.keys(bk.cuts || {}).forEach(function(k){
       var i = agCutIdx(S, +k); if (i < 0) return; var c = S.cuts[i], pv = bk.cuts[k];
       AG_CUT_FIELDS.concat(['userEdited']).forEach(function(f){ if (pv[f] === undefined) delete c[f]; else c[f] = pv[f]; });
