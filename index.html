@@ -2118,12 +2118,17 @@ body.edPaper #detailPane .dpPaper{   /* v709: 검색 상세의 원고도 같은 
   --c-ill:#1d4fc4; --c-act:#6d45a8; --c-sum:#9a5c14; --c-str:#b8323f; --c-star:#8f7314;
   --good:#2f8a4e; --bad:#c0392b; --caution:#9a6f06; --warn:#b4472b; --ok:#2c7a4b;
   color-scheme:light;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--r-lg);
-  padding:28px clamp(16px,4vw,44px) 36px;box-shadow:0 2px 18px rgba(0,0,0,.16)}
+  --edPadX:clamp(16px,4vw,44px);padding:28px var(--edPadX) 36px;box-shadow:0 2px 18px rgba(0,0,0,.16)}
 body.edPaper:not(.focusMode) #editorPane .edTa,
 body.edPaper:not(.focusMode) #editorPane .edFree{font-family:var(--edSerif);font-size:17px;line-height:1.85;color:var(--text);background:transparent;
   border:none;border-left:3px solid transparent;border-radius:0;padding:4px 4px 4px 12px;box-shadow:none}
 body.edPaper:not(.focusMode) #editorPane .edTa:focus,
 body.edPaper:not(.focusMode) #editorPane .edFree:focus{border-left-color:var(--line2);background:color-mix(in srgb,var(--accent) 3%,transparent)}
+/* v820: 자유원고 칸의 스크롤바는 종이 오른쪽 끝에 — 맥의 스크롤바는 자리를 차지하지 않고 칸 위에 떠서(폭 16px) 줄 끝 글자를 덮었다.
+   칸을 종이 여백(--edPadX)만큼 오른쪽으로 넓히고 같은 만큼 안쪽 여백을 준다 → 글줄 폭은 그대로, 막대만 여백 위로. */
+body.edPaper:not(.focusMode) #editorPane .edFreeWrap{margin-right:calc(-1 * var(--edPadX))}
+body.edPaper:not(.focusMode) #editorPane .edFreeWrap .edFree{padding-right:calc(4px + var(--edPadX))}
+body:not(.edPaper):not(.focusMode) #editorPane .edFreeWrap .edFree{padding-right:20px}   /* 이전 방식: 막대는 이미 칸 끝 — 글만 비켜 준다 */
 body.edPaper:not(.focusMode) #editorPane ::placeholder{color:#b3aea4}
 /* v709 검색 상세: 머리 + [만들기 ▾] + 원고 종이 */
 .dpMeta{font-size:var(--fs-sm);color:var(--dim);display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
@@ -2304,6 +2309,8 @@ body.edPaper:not(.focusMode) #editorPane{--q-red:#d40000}
 .edHlQ{color:var(--q-red);-webkit-text-stroke:.35px currentColor}   /* 굵기는 글자 폭이 바뀌지 않게 외곽선으로 */
 body.edPaper:not(.focusMode) #editorPane .edHlBk{background:transparent;border-radius:0}
 body.edPaper:not(.focusMode) #editorPane .edHl:focus-within > .edHlBk{background:color-mix(in srgb,var(--accent) 3%,transparent)}
+body.edPaper:not(.focusMode) #editorPane .edFreeWrap .edHl:focus-within > .edHlBk{   /* v820: 옅은 칠은 넓힌 여백을 빼고 글 폭까지만 */
+  background:linear-gradient(color-mix(in srgb,var(--accent) 3%,transparent) 0 0) 0 0/calc(100% - var(--edPadX)) 100% no-repeat border-box}
 body.focusMode #editorPane .edHlBk{background:transparent}
 /* v638 작성칸 크기 조절 손잡이(아이패드·휴대폰) — iOS·iPadOS Safari 는 textarea 의 resize 손잡이를 그리지 않아(caniuse css-resize)
    기본원고 칸 크기를 바꿀 수 없었다. 손가락·펜으로 끄는 손잡이를 따로 둔다(body.touchResize 일 때만 — 데스크탑은 기본 손잡이 그대로).
@@ -40683,7 +40690,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v819';
+var APP_VER = 'v820';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
