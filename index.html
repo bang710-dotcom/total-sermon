@@ -3023,7 +3023,7 @@ body.focusMode #refInsBar{bottom:72px}
           <div id="c_illust"></div>
           <div class="row2">
             <div><label>시리즈</label><input type="text" id="c_series"></div>
-            <div><label>순번</label><input type="number" id="c_seriesNo" min="1"></div>
+            <div><label>순번</label><input type="number" id="c_seriesNo" min="0"></div>
           </div>
           <label>상태</label>
           <select id="c_state"><option>구상/연구</option><option>작성중</option><option>완료</option><option>설교함</option></select>
@@ -19002,7 +19002,7 @@ function _exportSigOf(S){
     return JSON.stringify({ n: (S && S.meta || {})['시리즈명'] || '',
       w: ((S && S.sermon && S.sermon.weeks) || []).map(function(w){
         var ed = w.edit || {};
-        return [w['주일'] || '', w['주간범위'] || '', ed['제목'] || '', ed['본문'] || '', w.skip ? 1 : 0];
+        return [w['주일'] || '', w['주간범위'] || '', ed['제목'] || '', ed['본문'] || '', w.skip ? 1 : 0, seriesDateNo((S.meta || {})['시리즈명'], w['주일'], 0)];   /* v819 연간 계획이 바뀌면 번호도 바뀐다 */
       }) });
   } catch (e) { return 'ERR' + Date.now(); }   /* 판별 불가 시 항상 '다름' → 새로 생성(안전) */
 }
@@ -20475,7 +20475,7 @@ function buildSeriesIcs(S){
     var ref = String(ed['본문'] || w['본문'] || '').trim();
     var key = String(ed['핵심메시지'] || w['핵심메시지'] || '').trim();
     var seq = (typeof wSeq === 'function') ? wSeq(w, wi) : (wi + 1);
-    var sum = '[' + seriesName + (seq ? ' ' + seq : '') + '] ' + (title || '(제목 미정)') + (ref ? ' — ' + ref : '');
+    var sum = '[' + seriesName + (seq !== '' ? ' ' + seq : '') + '] ' + (title || '(제목 미정)') + (ref ? ' — ' + ref : '');
     var desc = [];
     if (ref) desc.push('본문: ' + ref);
     if (key) desc.push('핵심메시지: ' + key);
@@ -26917,7 +26917,7 @@ async function aiSeriesSermon(noteOverride){
       var sunIdx = (S.meta['주일'] || []).indexOf(w['주일']);
       return { '주일': w['주일'], '주간범위': w['주간범위'] || '', '비고': w['비고'] || '',
         opts: opts, sel: opts.length ? 0 : -1, skip: !opts.length,
-        '시리즈순번': sunIdx >= 0 ? sunIdx + 1 : wi + 1,
+        '시리즈순번': seriesDateNo((S.meta || {})['시리즈명'], w['주일'], sunIdx >= 0 ? sunIdx + 1 : wi + 1),
         edit: optEdit(opts[0]) };
     }) };
     /* 빈 주제근거 자동 보완 */
@@ -27028,18 +27028,21 @@ function isOptRow(s){ return !!s && (s['상태'] === '보관' || s['상태'] ===
 function isLiveSermon(s){ return !!s && s['상태'] !== '보관' && s['상태'] !== '초안'; }   /* 실제 설교(설교마스터) */
 function archiveRec(m, w, wi, o, status){
   var _k = (m['주일'] || []).indexOf(w['주일']);   /* 달력상 주차(건너뛴 주 포함) */
+  var _cal = _k >= 0 ? _k + 1 : wi + 1, _no = seriesDateNo(m['시리즈명'], w['주일'], _cal);
   var _isTp = (m['종류'] === 'topic') || (w['회차명'] != null);
   var rec = {
     '날짜': w['주일'] || '', '예배구분': m['예배구분'] || '대학부',
-    '시리즈': m['시리즈명'] || '', '시리즈순번': String(_k >= 0 ? _k + 1 : wi + 1),
+    '시리즈': m['시리즈명'] || '', '시리즈순번': String(_no),
     '제목': o['제목'] || '', '본문': o['본문'] || '', '상태': status || '보관',
     '핵심메시지': o['핵심메시지'] || '', '대지': djSer(o['대지']),
     '비고': (_isTp && w['회차명'] ? '회차: ' + w['회차명'] + ' / ' : '') + (hymnFixSync(o['찬송']) ? '찬송: ' + hymnFixSync(o['찬송']) + ' / ' : '') + (o['주제근거'] ? '주제 근거: ' + o['주제근거'] : '') + (w['주간범위'] ? ' / 주간묵상: ' + w['주간범위'] : '')
   };
+  if (_no === '') delete rec['시리즈순번'];   /* v819 번호 없음 — 이미 있는 행의 순번을 빈칸으로 덮지 않는다 */
   if (o['묵상요약']) rec['요약본'] = o['묵상요약'];
   /* 안정 멱등키 — bulkAdd 응답 유실 후 재시도(_id 미기록)나 두 기기의 동시 보관이
-     같은 선택지를 두 행으로 만들지 않도록, 내용 기반으로 항상 같은 로컬ID를 부여 */
-  rec['로컬ID'] = stableLid_(['SEROPT', rec['시리즈'], rec['날짜'] || ('wi' + wi), rec['시리즈순번'], rec['제목'], rec['본문']]);
+     같은 선택지를 두 행으로 만들지 않도록, 내용 기반으로 항상 같은 로컬ID를 부여.
+     v819: 키의 번호 자리는 저장하는 순번이 아니라 달력 주차(_cal) 그대로 — 순번으로 바꾸면 이미 올라간 선택지의 키가 달라져 중복 행이 생긴다 */
+  rec['로컬ID'] = stableLid_(['SEROPT', rec['시리즈'], rec['날짜'] || ('wi' + wi), String(_cal), rec['제목'], rec['본문']]);
   return rec;
 }
 
@@ -27081,7 +27084,7 @@ function loadSermonFromArchive(S) {
     var bigo0 = String(items[0]['비고'] || '');
     var mRange = bigo0.match(/주간묵상:\s*(.+)$/);
     var mSess = bigo0.match(/회차:\s*([^/]+)/);
-    var realDate = items[0]['날짜'] || '';
+    var realDate = items[0]['날짜'] || '', no0 = seqNum(items[0]['시리즈순번']);
     var wk = {
       '주일': realDate,
       '주간범위': mRange ? mRange[1].trim() : '',
@@ -27089,7 +27092,7 @@ function loadSermonFromArchive(S) {
       opts: opts,
       sel: opts.length ? 0 : -1,
       skip: !opts.length,
-      '시리즈순번': +(items[0]['시리즈순번']) || (keys.indexOf(k) + 1),
+      '시리즈순번': seriesDateNo(name, realDate, no0 === '' ? keys.indexOf(k) + 1 : no0),
       edit: optEdit(opts[0])
     };
     if (mSess || !realDate) wk['회차명'] = mSess ? mSess[1].trim() : (wk['시리즈순번'] + '회');
@@ -32116,7 +32119,8 @@ function buildTopicFromSheet(name){
         _id: s['ID'], _status: s['상태'] };
     });
     var b0 = String((conf || items[0])['비고'] || '');
-    var seq = +(items[0]['시리즈순번']) || (ki + 1);
+    var no0 = seqNum(items[0]['시리즈순번']);
+    var seq = seriesDateNo(name, items[0]['날짜'], no0 === '' ? ki + 1 : no0);
     var sessName = bg(b0, R_SESS) || (seq + '회');
     sessions.push({ '순번': ki + 1, '명칭': sessName });
     var w = { '주일': items[0]['날짜'] || '', '주간범위': bg(b0, R_RANGE), '비고': '',
@@ -32181,7 +32185,8 @@ function buildSeriesFromSheet(name){
   /* sermon 주차: 모든 주일(r.sundays) 기준으로 보관+확정 통합 재구성 */
   var sundays = (r.sundays && r.sundays.length) ? r.sundays
     : serms.map(function(s){ return s['날짜']; }); /* devo 없는 시리즈 fallback */
-  var _healSeq = [];   /* 시트에 잘못 저장된 시리즈순번(건너뛴 주 미반영)을 달력 주차로 자동 보정 */
+  var _healSeq = [];   /* 시트에 잘못 저장된 시리즈순번(건너뛴 주 미반영)을 달력 주차로 자동 보정.
+     ★ v819: 「Why에서 Way로」는 넣지 않는다 — 순번의 정본이 연간 계획이다(1/3 = 0번). 부팅 때는 계획이 아직 복원되지 않았을 수 있어 계획 유무를 보지 않고 이름만으로 뺀다 */
   if (sundays.length) {
     S.sermon = { m: Date.now(), weeks: sundays.map(function(sun, wi){
       /* 이 주일의 보관 선택지 → opts */
@@ -32196,7 +32201,7 @@ function buildSeriesFromSheet(name){
       });
       /* 이 주일의 확정 레코드 */
       var conf = serms.filter(function(s){ return s['날짜'] === sun; })[0];
-      if (conf && conf['ID'] && String(conf['시리즈순번'] || '') !== String(wi + 1))
+      if (name !== LBT_SERIES && conf && conf['ID'] && String(conf['시리즈순번'] || '') !== String(wi + 1))
         _healSeq.push({ ID: conf['ID'], '시리즈순번': String(wi + 1) });   /* 달력 주차로 보정 예약 */
       /* 보관·구상 레코드가 모두 없는 주 = AI 생성 시 건너뛴 주(예: 매달 둘째 주일) */
       var isSkip = !opts.length && !conf;
@@ -32208,7 +32213,7 @@ function buildSeriesFromSheet(name){
       var mJeok = (bigo.match(/주제 근거:\s*(.*?)(?:\s*\/\s*주간묵상:|$)/) || [])[1] || '';
       var mHymn = (bigo.match(/찬송:\s*(.*?)(?:\s*\/|$)/) || [])[1] || '';
       var w = { '주일': sun, '주간범위': mRange.trim(), '비고': '', opts: opts, sel: -1, skip: isSkip,
-        '시리즈순번': wi + 1,
+        '시리즈순번': seriesDateNo(name, sun, wi + 1),
         /* ★ edit는 weekSig가 보는 모든 필드(찬송·묵상요약 포함)를 빠짐없이 복원해야
            확정 서명이 일치한다(누락 시 "변경됨·재확정 필요" 오표시). */
         edit: conf ? { '제목': conf['제목']||'', '본문': conf['본문']||'',
@@ -32646,7 +32651,7 @@ function illPlanBudget(weeks, isTp){
       if (!ctx.trim()) return;
       confirmedN++;
       var cands = illPickCandidates(ctx, String(src['본문'] || ''), 2) || [];
-      var label = isTp ? String(w['회차명'] || (wSeq(w, wi) + '회')) : (wSeq(w, wi) + '주차');
+      var label = isTp ? String(w['회차명'] || (wSeq(w, wi) + '회')) : wkLabel(w, wi);
       rows.push({ label: label, title: String(src['제목'] || ''), cands: cands.map(function(c){ return c.it; }) });
       cands.forEach(function(c){
         var it = c.it;
@@ -32828,7 +32833,7 @@ function spSermonHtml(){
     var summary = '<summary style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:2px 0">' +
       (confirmed ? '<span style="font-size:var(--fs-body);color:var(--accent);flex-shrink:0">✓</span>' : '') +
       (_tp ? '<b style="font-size:var(--fs-body)">' + esc(w['회차명'] || (wSeq(w, wi) + '회')) + '</b>'
-           : '<b style="font-size:var(--fs-body)">' + wSeq(w, wi) + '주차</b><span class="cnt">' + esc(w['주일']) + (_wd ? ' (수)' : ' (주일)') + '</span>') +
+           : (wSeq(w, wi) === '' ? '' : '<b style="font-size:var(--fs-body)">' + wSeq(w, wi) + '주차</b>') + '<span class="cnt">' + esc(w['주일']) + (_wd ? ' (수)' : ' (주일)') + '</span>') +
       '<span style="color:' + (confirmed ? 'var(--accent)' : 'var(--accent2)') + ';font-size:var(--fs-md);font-weight:600">' + sumTitle + '</span>' + (sumRef ? '<span style="color:var(--dim);font-size:var(--fs-sm);font-weight:500;flex-shrink:0">' + sumRef + '</span>' : '') + badge +
       (!confirmed && !w.skip ? '<span class="spWkActs">' +
         '<button class="btn sub spWkBtn" type="button" data-act="weekRegen" data-w="' + wi + '" onclick="event.stopPropagation();weekRegenBtn(' + wi + ',this)" title="이 회차 주제만 다시 생성">↻ 이 회차 재생성</button>' +
@@ -33021,7 +33026,7 @@ $('#seriesPane').addEventListener('click', async function(e){
     var c = state.compose;
     var hasContent = (c.free || '').trim() || (c.intro || '').trim() ||
       (c.points || []).some(function(p){ return pStructFilled(p); });
-    if (hasContent && !await uiConfirm(wSeq(w, wi) + '주차 설교 작성을 시작할까요?\n(현재 작성 중인 내용은 비워집니다)')) return;
+    if (hasContent && !await uiConfirm(wkLabel(w, wi) + ' 설교 작성을 시작할까요?\n(현재 작성 중인 내용은 비워집니다)')) return;
     clearCompose();
     /* 날짜·메타 채우기 */
     var setF = function(id, v){ var el = $('#' + id); if (el) el.value = v || ''; };
@@ -33037,7 +33042,7 @@ $('#seriesPane').addEventListener('click', async function(e){
       renderPoints(); renderEditor();
     }
     showPage('compose');
-    toast(wSeq(w, wi) + '주차 「' + esc(ed['제목'] || '') + '」 — 설교 작성을 시작합니다.');
+    toast(wkLabel(w, wi) + ' 「' + esc(ed['제목'] || '') + '」 — 설교 작성을 시작합니다.');
     return;
   }
   if (e.target.closest('#spDevoTheme')) { openDevoThemePicker(); return; }
@@ -33092,14 +33097,32 @@ async function confirmDevo(){
 /* 확정 → 설교마스터 [구상/연구] 업서트 (같은 시리즈·같은 날짜는 수정) */
 /* 시리즈 주차 번호 = 그 주일의 '전체 주일 목록(S.meta.주일)' 내 위치(1-based).
    다른 설교자가 맡아 건너뛴 주도 한 주차로 세므로 1,3,4… 처럼 실제 달력 주차가 유지된다.
-   주일 목록이 없으면 저장된 시리즈순번, 그것도 없으면 배열 인덱스로 폴백. */
+   주일 목록이 없으면 저장된 시리즈순번, 그것도 없으면 배열 인덱스로 폴백.
+   ★ v819: 「Why에서 Way로」만 연간 계획의 번호를 따른다(seriesDateNo) — 번호가 없으면 '' 를 돌려준다. */
 function seriesWeekNo(w, wi){
-  var S = state.series, suns = (S && S.meta && S.meta['주일']) || null;
-  if (suns && w && w['주일']){ var k = suns.indexOf(w['주일']); if (k >= 0) return k + 1; }
-  return +(w && w['시리즈순번']) || (wi + 1);
+  var S = state.series, m = (S && S.meta) || {}, d = (w && w['주일']) || '';
+  var k = d ? (m['주일'] || []).indexOf(d) : -1, no = seqNum(w && w['시리즈순번']);
+  return seriesDateNo(m['시리즈명'], d, k >= 0 ? k + 1 : no === '' ? wi + 1 : no);
+}
+/* 저장된 순번 → 숫자, 빈칸은 ''. 0 도 올바른 번호라 「+(값) || 다른 값」 꼴로 쓰지 않는다 */
+function seqNum(v){ v = String(v == null ? '' : v).trim(); return v === '' || isNaN(+v) ? '' : +v; }
+/* v819 시리즈명 + 날짜 → 회차 번호를 정하는 한 곳. calNo = 달력 주차 — 다른 시리즈는 늘 이것을 그대로 쓴다.
+   「Why에서 Way로」: ①연간 계획에 그 날짜의 주제가 있으면 그 번호 ②없으면 그 날짜 설교에 저장된 시리즈순번(0 도 번호, 빈칸인 행은 건너뛴다)
+   ③둘 다 없으면 ''(번호 없음 — 화면은 날짜만, 저장은 순번 칸을 건드리지 않음). 주제를 옮기면 tid 가 날짜와 달라지므로 w.d 로 찾는다. */
+function seriesDateNo(name, date, calNo){
+  if (name !== LBT_SERIES || !date) return calNo;
+  var P = state.lbt.year.plan, no = '';
+  if (P) P.months.forEach(function(mo){ mo.weeks.forEach(function(w){ if (w.d === date) no = lbtYWeek(w.tid).no; }); });
+  if (no === '') (state.data.sermons || []).some(function(s){
+    if (s['시리즈'] === name && s['날짜'] === date && isLiveSermon(s)) no = seqNum(s['시리즈순번']);
+    return no !== '';
+  });
+  return no;
 }
 /* 주차 표시 번호 */
 function wSeq(w, wi){ return seriesWeekNo(w, wi); }
+/* 「3주차」 — 번호가 없으면 날짜(7/4) */
+function wkLabel(w, wi){ var no = wSeq(w, wi); return no === '' ? mdOf(w['주일']) : no + '주차'; }
 /* 한 주의 현재 상태 서명 — 직전 확정 후 바뀐 게 있는지 비교용 */
 function weekSig(w){
   var ed = w.edit || {};
@@ -33126,12 +33149,14 @@ async function confirmSermonWeeks(idxs, skipUnchanged){
     });
     if (!winner) { w.done = false; w.sig = sig; return; } /* 제외된 주: 강등만 */
     var ed = w.edit || {};
-    /* 시리즈순번 = 달력상 주차(건너뛴 주 포함). 보관/기존 행의 옛 값에 의존하지 않는다. */
+    /* 시리즈순번 = 달력상 주차(건너뛴 주 포함). 보관/기존 행의 옛 값에 의존하지 않는다. (「Why에서 Way로」는 seriesDateNo) */
+    var _no = seriesWeekNo(w, wi);
     var _isTp = isTopic(S) || (w['회차명'] != null);
     var rec = { '날짜': w['주일'] || '', '예배구분': m['예배구분'] || '대학부', '시리즈': m['시리즈명'] || '',
-      '시리즈순번': String(seriesWeekNo(w, wi)),
+      '시리즈순번': String(_no),
       '제목': ed['제목'] || '', '본문': ed['본문'] || '', '상태': '구상/연구',
       '핵심메시지': ed['핵심메시지'] || '', '대지': ed['대지'] || '' };
+    if (_no === '') delete rec['시리즈순번'];   /* v819 번호 없음 — 기존 행의 순번을 덮어쓰지 않는다 */
     var _bigo = (_isTp && w['회차명'] ? '회차: ' + w['회차명'] + ' / ' : '') +
       (hymnFixSync(ed['찬송']) ? '찬송: ' + hymnFixSync(ed['찬송']) + ' / ' : '') +
       (String(ed['주제근거'] || '').trim() ? '주제 근거: ' + ed['주제근거'].trim() : '') +
@@ -33180,9 +33205,9 @@ async function confirmSermonWeek(wi){
   if (!String((w.edit || {})['제목'] || '').trim()) { toast('제목이 비어 있습니다.'); return; }
   var r = await confirmSermonWeeks([wi], false);
   await apiPost({ action: 'add', sheet: 'outputs', data: { '설교ID': '', '유형': '시리즈설교', '상태': '완료', '링크': '',
-    '비고': (S.meta && S.meta['시리즈명'] || '') + ' — ' + wSeq(w, wi) + '주차 [구상/연구] 확정' } });
+    '비고': (S.meta && S.meta['시리즈명'] || '') + ' — ' + wkLabel(w, wi) + ' [구상/연구] 확정' } });
   saveSeries(); spStatus();
-  toast(wSeq(w, wi) + '주차 확정 완료 — 설교마스터 [구상/연구] 등록' + (r.demote ? ' · 이전 후보 ' + r.demote + '건 보관 전환' : ''));
+  toast(wkLabel(w, wi) + ' 확정 완료 — 설교마스터 [구상/연구] 등록' + (r.demote ? ' · 이전 후보 ' + r.demote + '건 보관 전환' : ''));
   sync();
 }
 
@@ -40658,7 +40683,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v818';
+var APP_VER = 'v819';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
