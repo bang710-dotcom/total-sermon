@@ -2226,7 +2226,12 @@ body.edPaper:not(.focusMode) #editorPane .edLabel{letter-spacing:.03em;margin-le
 }
 #edStyleBar .esbLab{font-size:var(--fs-sm);color:var(--dim);font-weight:600}
 #edStyleBar #c_style{display:inline-flex;gap:2px;flex-wrap:nowrap;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);padding:4px}
-#edStyleBar #c_style .chip{border:none;background:none;border-radius:var(--r-sm);padding:6px 14px;font-size:var(--fs-md);font-weight:600;color:var(--dim)}
+#edStyleBar #c_style .chip{border:none;background:none;border-radius:var(--r-sm);white-space:nowrap;padding:6px 10px;font-size:var(--fs-md);font-weight:600;color:var(--dim)}
+/* v822 칩이 다섯 — 머리줄이 한 줄 더 늘지 않게 칩 사이를 좁히고(14 → 10px), 넓지 않은 창에서는 「원고 스타일」 이름표를 뺀다 */
+@media (max-width:1599px){#edStyleBar .esbLab{display:none}}
+@media (hover:none){#edStyleBar #c_style .chip{padding:6px 8px}}
+@media (hover:none) and (min-width:900px) and (max-width:1100px){body #edStyleBar .esbInfo{flex-basis:100px}body #edStyleBar #c_style .chip{padding:6px 6px}}
+@media (max-width:430px){#edStyleBar #c_style{display:flex;width:100%}#edStyleBar .esbStyle{width:100%;margin-left:0}#edStyleBar #c_style .chip{flex:1 1 auto;padding:6px 3px;text-align:center}}
 #edStyleBar #c_style .chip:hover:not(.on){color:var(--text)}
 /* v759: 고른 원고 스타일 = 왼쪽 열 탭(.cmTabs)과 같은 판 한 단계 — 머리줄에 색을 채운 단추가 저장·내보내기·이것 셋이던 것을 둘로 */
 #edStyleBar #c_style .chip.on{background:var(--card2);color:var(--text);box-shadow:0 1px 0 var(--line)}
@@ -2620,7 +2625,7 @@ body.focusMode #refInsBar{bottom:72px}
 @media (max-width:860px){#noteOv .ntBody{grid-template-columns:minmax(0,1fr)}}
 /* v697 원고 스타일 [프롬프터] — MemoMind One 안경 화면 흉내. 안경 색(검정 바탕·초록 글자)은 화면(.pmScr) 안에서만 정한다
    — 종이 작성창처럼 테마와 무관한 기기 화면이라 토큰을 따로 둔다(빨강 = 작성창 표시일 뿐 안경에는 없는 색). 크기는 JS(pmLayout)가 --pm* 로 */
-.pmView{--gl-bg:#000;--gl-ink:#52f58a;--gl-red:#ff6b6b}
+.pmView,.cpView{--gl-bg:#000;--gl-ink:#52f58a;--gl-red:#ff6b6b}
 .pmScr{
   position:relative;box-sizing:border-box;width:var(--pmW,600px);max-width:100%;min-height:var(--pmH,350px);margin:0 auto;padding:var(--pmPadY,22px) 0;
   display:flex;flex-direction:column;justify-content:center;background:var(--gl-bg);color:var(--gl-ink);color-scheme:dark;
@@ -2721,6 +2726,38 @@ body.focusMode #refInsBar{bottom:72px}
 .pmSet label{display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer}
 .pmSet input[type=number]{width:58px;padding:4px 6px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--bg);color:var(--text);font:inherit}
 @media (max-width: 899px), (hover: none){ .pmModes .chip{min-height:34px;display:inline-flex;align-items:center} .pmNav .cdTb{min-height:34px;padding:2px 8px} }
+/* v822 카드 프롬프터 — 안경 앱 화면(600×311) 모양의 카드. 그림은 cpSvg(SVG)라 크기는 칸 폭을 따라간다 */
+.cpScr{display:block;overflow:hidden;background:var(--gl-bg);border-radius:var(--r-lg);box-shadow:0 0 0 1px color-mix(in srgb,var(--text) 16%,transparent)}
+.cpSvg{display:block;width:100%;height:auto;font-family:"IBM Plex Sans KR",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+.cpSvg text{fill:var(--gl-ink);font-weight:400}
+.cpSvg text.b{font-weight:600}
+.cpSvg text.inv{fill:var(--gl-bg)}
+.cpSvg text.bad{fill:var(--gl-red)}
+.cpSvg rect{fill:var(--gl-ink)}
+.cpSvg rect.ln{fill:none;stroke:var(--gl-ink)}
+.cpBig{max-width:860px;margin:0 auto}
+.cpNav{display:flex;align-items:center;justify-content:center;gap:12px;margin:10px 0 14px}
+.cpNav .cdTb[disabled]{opacity:.35;cursor:default}
+.cpPos{min-width:56px;text-align:center;font-size:var(--fs-sm);color:var(--dim);font-variant-numeric:tabular-nums}
+.cpGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 10px;max-width:860px;margin:0 auto}
+.cpTh{display:block;min-width:0;margin:0;padding:0;border:0;background:none;font:inherit;text-align:center;cursor:pointer;-webkit-appearance:none;appearance:none}
+.cpTh .cpScr{border-radius:var(--r-sm)}
+.cpTh:hover .cpScr{box-shadow:0 0 0 1px color-mix(in srgb,var(--gl-ink) 60%,var(--gl-bg))}
+.cpTh.on .cpScr{box-shadow:0 0 0 2px var(--gl-ink)}
+.cpTh.over .cpScr{box-shadow:0 0 0 2px var(--gl-red)}
+.cpTh:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:var(--r-sm)}
+.cpNo{display:block;margin-top:5px;font-size:var(--fs-xs);line-height:1.3;color:var(--dim)}
+.cpTh.on .cpNo{color:var(--text);font-weight:600}
+.cpLab{display:block;max-width:860px;margin:20px auto 6px;font-size:var(--fs-sm);font-weight:600;color:var(--dim)}
+.cpTa{display:block;box-sizing:border-box;width:100%;max-width:860px;margin:0 auto;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--card);color:var(--text);
+  font:inherit;font-size:var(--fs-md);line-height:1.7;resize:vertical}
+.cpLeg{display:flex;flex-wrap:wrap;gap:4px 16px;max-width:860px;margin:8px auto 0;font-size:var(--fs-xs);color:var(--dim)}
+.cpLeg b{color:var(--text);font-weight:600}
+.cpEmpty{max-width:860px;margin:28px auto;text-align:center;font-size:var(--fs-md);color:var(--dim);line-height:1.6}
+.cpView [hidden]{display:none!important}
+#pmPrOv .cpScr{margin:0 auto;border-radius:0;box-shadow:none}
+@media (max-width:640px){.cpGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width: 899px), (hover: none){.cpNav .cdTb{min-height:40px;min-width:56px}}
 /* 왼쪽 [구조] 탭 — 프롬프터 보는 동안은 참고 원고(원고 전문 / 카드원고) */
 #prNav .prRefMode{margin:4px 0 8px}
 #prNav .prRefMode .chip{padding:4px 12px;font-size:var(--fs-sm)}
@@ -3119,6 +3156,7 @@ body.focusMode #refInsBar{bottom:72px}
           <div class="esbStyle"><span class="esbLab">원고 스타일</span>
           <div class="chips" id="c_style">
           <button type="button" class="chip" data-v="프롬프터" title="MemoMind 안경 프롬프터 원고 — 안경 화면(한 줄 20칸 · 3줄씩)과 같은 모양으로 고칩니다. 카드원고에서 자동으로 만들어지고, 고친 글은 [저장]하면 시트에 함께 저장됩니다(다른 기기·사역 안경 앱에서도 읽음)">프롬프터</button>
+          <button type="button" class="chip" data-v="카드프롬프터" title="설교 한 편을 섹션 카드 5~8장으로 줄인 안경용 원고 — 서론 · 대지마다 1~2장 · 결론. 단서와 이미지 전환 시점만 담아 몇 번만 넘기고 설교합니다(처음 열면 AI 가 만듭니다)">카드 프롬프터</button>
           <button type="button" class="chip gold" data-v="카드원고" title="강단 화면용 카드원고 — 원고와 따로 저장됩니다(처음 열면 AI 초안)">카드원고</button>
           <button type="button" class="chip on" data-v="기본원고">기본원고</button>
           <button type="button" class="chip" data-v="자유원고">자유원고</button>
@@ -13857,6 +13895,7 @@ async function docGenMs(c, base){
   pg.addEventListener('input', function(e){
     if (!e.isTrusted || !state.compose) return;
     var t = e.target; if (!t || !t.closest) return;
+    if (t.closest('.cpView')) return;   /* v822 카드 프롬프터는 세 문서와 따로 */
     if (t.closest('#editorPane')) { if (t.closest('.pmSet') || (t.classList && t.classList.contains('pmRange'))) return; docTouch(docOfStyle(state.compose.style)); return; }
     if (t.closest('#composeMeta [data-cmpanel="struct"]')) docTouch('M');
   }, true);
@@ -14056,6 +14095,7 @@ function prCellParse(v){
 }
 /* 저장 뒤 — 시트 칸이 있으면 이 기기의 옛 저장분을 지우고, 칸이 없거나 아직 모르면 사본을 남긴다(초안은 저장과 함께 지워지므로) */
 function pmAfterSave(cap, id){
+  try { if (state.compose && state.compose.cardPm && String(state.editing || '') === String(id)) cpSync(); } catch (e) {}   /* v822 새 설교에서 만든 카드 프롬프터 */
   try { if (pmView()) pmSumSoon(); } catch (e) {}   /* 「저장 전」 표시를 지운다 */
   try {
     var pr = cap && cap.compose ? cap.compose.prompter : null; if (pr == null || !id) return;
@@ -14734,6 +14774,480 @@ async function pmAct(op, b){
   }
   try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ _pmCal = null; if (state.compose && state.compose.style === '프롬프터') pmLayout(); }); } catch (e) {}
 })();
+/* ── v822 카드 프롬프터 (목사님 요청 2027-01-01) — 설교 한 편을 섹션 카드 5~8장으로. 「설교 중에 몇 번만 넘겨도 설교할 수 있게」 ──
+   원고 스타일 칩 [카드 프롬프터](프롬프터 바로 옆). 원래 프롬프터(3줄 묶음 · 20칸)는 그대로 두고 따로 둔 글이다.
+   · 카드 = 서론 1 · 대지마다 1~2 · 결론 1. 한 장 = 제목 + 단서 줄 8줄 안팎. 담는 것 = 원고 요약 단서와 이미지 전환 시점.
+   · 보기 = c.style '프롬프터' + c.pmCard(참이면 카드). 그래서 composeBaseStyle·저장·자동 반영 등 프롬프터 보기의 규칙을 그대로 쓴다.
+   · 글 = c.cardPm {text, src, sig, gen}(작성 버퍼 — ⌘Z·초안에 함께) + 시트 파일맵 키 cardPm {v, text, src, sig, gen, w, at}(고치면 저절로 저장,
+     Code.gs 를 바꾸지 않아도 된다). c._cpAt = 이 글의 시각(파일맵 at 과 견주어 새 쪽을 쓴다 — '_' 키라 ⌘Z 기록에는 들지 않는다).
+   · 글 형식(안경 앱도 이대로 읽으면 된다): 빈 줄 = 카드 나눔. 첫 줄 「[서론] 제목」「[1] 제목」「[결론] 제목」, 아래 줄마다 단서 하나.
+     줄 맨 앞 「▶N 」「▶본N 」 = 이미지 전환(프롬프터와 같은 표시 — prMarksParse·prBarShift 를 같이 쓴다), 「요 14:1 …」 = 말씀, 「ex) …」 = 예화,
+     「★ …」 = 그대로 말할 맺음, 「**낱말**」 = 밝게.
+   · 화면 = 안경 앱이 그리는 자리 600×311(ministry-glasses MemoMindDesign W·H — 메모마인드 원·니모 공통)에 IBM Plex Sans KR 로 그린 모양.
+     글자 폭은 그 글꼴의 실측 값(CP_EM, em 기준 — 한글 .892 · 띄어쓰기 .236 · 숫자 .6)으로 셈하고 SVG textLength 로 맞춘다.
+     한 줄 = 본문 20px 에 한글 28칸(500px ÷ 17.84px — 원래 프롬프터는 26px 에 20칸). 왼쪽 48px 은 전환 번호 칸이라 이미지가 바뀌는 차례가 세로로 읽힌다. */
+var CP = { W: 600, H: 311, gx: 26, tx: 74, rx: 26, headY: 9, titleY: 34, title: 24, titleMin: 20.5, sizes: [20, 19, 18], lh: 1.35, bottom: 11, gap: 6, keyGap: 4, lines: 8 };
+var CP_EM = { ' ': .236, '.': .3, ',': .3, '!': .31, ':': .32, ';': .32, '?': .5, '/': .44, '(': .34, ')': .34, '[': .36, ']': .36, '-': .41, '"': .48, "'": .27,
+  '“': .52, '”': .52, '‘': .3, '’': .3, '·': .36, '…': .87, '—': .78, '–': .6, '→': .88, '←': .88, '↔': .9, '%': .96, 'i': .28, 'l': .28, 'j': .29, 'I': .33, 'm': .89, 'w': .82, 'M': .87, 'W': .95 };
+var CP_HAN = .892;
+var _cp = { cur: 0, blocks: [] };
+function cpOn(){ var c = state.compose; return !!(c && c.style === '프롬프터' && c.pmCard); }
+function cpView(){ return document.querySelector('#editorPane .cpView'); }
+function cpText(c){ return String((c && c.cardPm && c.cardPm.text) || ''); }
+function cpChW(ch){
+  var w = CP_EM[ch]; if (w != null) return w;
+  var k = ch.charCodeAt(0);
+  if (k >= 0xAC00 && k <= 0xD7A3 || k >= 0x3131 && k <= 0x318E || k >= 0x4E00 && k <= 0x9FFF) return CP_HAN;
+  if (k >= 48 && k <= 57 || '=+~<>'.indexOf(ch) >= 0) return .6;
+  if (k >= 97 && k <= 122) return .56;
+  if (k >= 65 && k <= 90) return .68;
+  return k < 127 ? .5 : 1;
+}
+function cpEmW(s){ var w = 0; s = String(s || ''); for (var i = 0; i < s.length; i++) w += cpChW(s[i]); return w; }
+function cpCols(size){ return Math.floor((CP.W - CP.rx - CP.tx) / (size * CP_HAN)); }   /* 본문 한 줄의 한글 칸 수(20px = 28) */
+/* ── 글 → 카드 ── */
+var CP_REF = /^((?:[1-3]\s?)?[가-힣]{1,4}\s?\d{1,3}:\d{1,3}(?:\s?[-–~,]\s?\d{1,3}(?::\d{1,3})?)*[a-c]?),?\s*/;
+function cpParseLine(raw){
+  var s = String(raw || '').trim(), m = PM_MK_LEAD.exec(s), marks = [], r = { marks: marks, kind: 'clue', tag: '', text: '' };
+  if (m) { m[2].replace(/▶(본?)(\d+)/g, function(x, b, d){ marks.push({ n: +d, scr: !!b }); return x; }); s = s.slice(m[0].length).trim(); }
+  var h = /^\[([^\]\n]{1,10})\]\s*(.*)$/.exec(s);
+  if (h) { r.kind = 'head'; r.sec = h[1].trim(); r.text = h[2].trim(); return r; }
+  if (/^★/.test(s)) { r.kind = 'key'; r.text = s.replace(/^★\s*/, ''); return r; }
+  if (/^ex\)/i.test(s)) { r.kind = 'ex'; r.tag = '예화'; r.text = s.replace(/^ex\)\s*/i, ''); return r; }
+  var v = CP_REF.exec(s);
+  if (v) { r.kind = 'verse'; r.tag = v[1].replace(/\s+/g, ' '); r.text = s.slice(v[0].length); return r; }
+  r.text = s.replace(/^[-·*]\s+/, '');
+  return r;
+}
+function cpSplit(text){ return String(text == null ? '' : text).replace(/\r/g, '').split(PM_SEP).map(function(b){ return b.replace(/^\n+|\s+$/g, ''); }).filter(function(b){ return b.trim(); }); }
+function cpCard(block){
+  var c = { sec: '', title: '', marks: [], rows: [] };
+  String(block || '').split('\n').forEach(function(l){
+    if (!l.trim()) return;
+    var r = cpParseLine(l);
+    if (r.kind === 'head' && !c.sec && !c.rows.length) { c.sec = r.sec; c.title = r.text; c.marks = r.marks; return; }
+    if (r.kind === 'head') r.kind = 'clue';
+    if (r.text || r.tag || r.marks.length) c.rows.push(r);
+  });
+  return c;
+}
+function cpSecName(sec){ return /^\d+$/.test(sec) ? sec + '대지' : (sec || '카드'); }
+/* 카드 묶음 → 차례 정보: 같은 대지가 이어지면 1/2 · 2/2 */
+function cpPlan(cards){
+  var out = [], i = 0;
+  while (i < cards.length) {
+    var j = i; while (j < cards.length && cards[j].sec === cards[i].sec) j++;
+    for (var k = i; k < j; k++) out.push({ k: k - i + 1, of: j - i });
+    i = j;
+  }
+  return out;
+}
+/* ── 줄바꿈 — 「**낱말**」을 지우며 굵기를 기억하고 띄어쓰기에서 꺾는다. first = 첫 줄에서 이름표·번호가 먼저 쓴 폭(px) ── */
+function cpChars(t){
+  var out = [], b = false; t = String(t || '').replace(/\s+/g, ' ');
+  for (var i = 0; i < t.length; i++) { if (t[i] === '*' && t[i + 1] === '*') { b = !b; i++; continue; } out.push({ c: t[i], b: b }); }
+  return out;
+}
+function cpWrap(t, size, width, first){
+  var ch = cpChars(t), lines = [], cur = [], w = first || 0, sp = -1;
+  for (var i = 0; i < ch.length; i++) {
+    var x = ch[i], cw = cpChW(x.c) * size;
+    if (w + cw > width + .01 && x.c !== ' ' && (cur.length || lines.length || first)) {
+      if (sp >= 0) { lines.push(cur.slice(0, sp)); cur = cur.slice(sp + 1); }
+      else { lines.push(cur); cur = []; }
+      w = 0; sp = -1;
+      cur.forEach(function(y, k){ w += cpChW(y.c) * size; if (y.c === ' ') sp = k; });
+    }
+    if (x.c === ' ') { if (!cur.length) continue; sp = cur.length; }
+    cur.push(x); w += cw;
+  }
+  while (cur.length && cur[cur.length - 1].c === ' ') cur.pop();
+  if (cur.length || !lines.length) lines.push(cur);
+  return lines;
+}
+function cpChipW(m, size){ return Math.max(24, cpEmW((m.scr ? '본' : '') + m.n) * size + 10); }
+/* ── 카드 한 장의 그림 — ops: {t:'text', x, y(기준선), s(크기), w(폭), b(굵게), o(밝기), v(글), inv(검은 글자), bad} · {t:'rect', x, y, w, h, r, o, line(테두리 굵기)}
+   밝기: 제목·맺음·밝은 낱말 1 · 말씀 .95 · 단서 .78 · 차례 .5. 넘치면 over 와 넘친 줄 수. */
+function cpDraw(card, i, n, plan, all){
+  var ops = [], full = CP.W - CP.rx - CP.tx, right = CP.W - CP.rx;
+  function text(x, y, h, size, str, o, bold, extra){
+    str = String(str); var lead = str.length - str.replace(/^ +/, '').length, s = str.trim(); if (!s) return;
+    ops.push(Object.assign({ t: 'text', x: x + cpEmW(str.slice(0, lead)) * size, y: y + h / 2 + .35 * size, s: size, w: cpEmW(s) * size, b: !!bold, o: o, v: s }, extra || {}));
+  }
+  function runs(x, y, h, size, chars, o, bold, extra){
+    var k = 0;
+    while (k < chars.length) {
+      var j = k, b = chars[k].b, str = ''; while (j < chars.length && chars[j].b === b) { str += chars[j].c; j++; }
+      text(x, y, h, size, str, b ? 1 : o, bold || b, extra); x += cpEmW(str) * size; k = j;
+    }
+  }
+  function chips(marks, y, h, size){   /* 전환 번호 — 왼쪽 칸에. 둘 이상이면 오른쪽으로 이어 그리고, 글이 밀릴 폭을 돌려준다 */
+    var x = CP.gx, end = 0;
+    (marks || []).forEach(function(m){
+      var w = cpChipW(m, size), ch = size + 6, lab = (m.scr ? '본' : '') + m.n;
+      ops.push({ t: 'rect', x: x, y: y + (h - ch) / 2, w: w, h: ch, r: 4, o: 1 });
+      text(x + (w - cpEmW(lab) * size) / 2, y, h, size, lab, 1, true, { inv: true });
+      x += w + 4; end = x;
+    });
+    return Math.max(0, end - CP.tx);
+  }
+  /* 맨 위: 차례 이름 · 카드 막대(대지마다 묶어서) · 쪽 */
+  var p = plan[i] || { k: 1, of: 1 }, lab = cpSecName(card.sec) + (p.of > 1 ? ' ' + p.k + '/' + p.of : ''), hs = 15;
+  text(CP.gx, CP.headY, 20, hs, lab, .62, true);
+  var bx = CP.gx + Math.max(64, cpEmW(lab) * hs + 14);
+  for (var q = 0; q < n; q++) {
+    if (q && all[q].sec !== all[q - 1].sec) bx += 7;
+    ops.push({ t: 'rect', x: bx, y: CP.headY + 7.5, w: 15, h: 5, r: 2, o: q === i ? 1 : (q < i ? .42 : .2) }); bx += 18;
+  }
+  var pg = (i + 1) + ' / ' + n; text(right - cpEmW(pg) * 14, CP.headY, 20, 14, pg, .5, false);
+  /* 제목 — 한 줄에 들게 24 → 20.5px 까지 줄이고, 그래도 넘치면 23px 두 줄 */
+  var tw = cpEmW(String(card.title).replace(/\*\*/g, '')), ts = Math.min(CP.title, tw ? full / tw : CP.title), TL;
+  if (ts >= CP.titleMin) { ts = Math.floor(ts * 10) / 10; TL = [cpChars(card.title)]; } else { ts = 23; TL = cpWrap(card.title, ts, full, 0); }
+  var y = CP.titleY, tl = 30;
+  var push = chips(card.marks, y, tl, 16);
+  TL.forEach(function(L, k){ runs(CP.tx + (k ? 0 : push), y, tl, ts, L, 1, true); y += tl; });
+  y += 7;
+  /* 본문 — 20px 에 다 들면 20px, 아니면 19·18px. 18px 에도 넘치면 over */
+  var room = CP.H - CP.bottom - y, R = card.rows, size, L, lh, need, over = false;
+  for (var z = 0; z < CP.sizes.length; z++) {
+    size = CP.sizes[z]; lh = size * CP.lh;
+    L = R.map(function(r){
+      var tagW = r.tag ? cpEmW(r.tag) * (size - 5) + 12 + 7 : 0, mk = 0, x = CP.gx;
+      r.marks.forEach(function(m){ x += cpChipW(m, size - 4) + 4; mk = Math.max(0, x - CP.tx); });
+      return { r: r, tagW: tagW, mk: mk, lines: cpWrap(r.text, size, full, tagW + mk) };
+    });
+    need = L.reduce(function(a, b){ return a + b.lines.length * lh + (b.r.kind === 'key' ? CP.keyGap : 0); }, 0);
+    if (need <= room + .5) break;
+  }
+  over = need > room + .5;
+  var gap = over || R.length < 2 ? 0 : Math.min(CP.gap, (room - need) / (R.length - 1)), cnt = 0, lost = 0;
+  L.forEach(function(x, k){
+    var r = x.r, o = r.kind === 'key' ? 1 : r.kind === 'verse' ? .95 : .78, y0;
+    if (k) y += gap;
+    if (r.kind === 'key') y += CP.keyGap;
+    y0 = y;
+    var bad = y + lh > CP.H - CP.bottom + 1.5 ? { bad: true } : null;
+    chips(r.marks, y, lh, size - 4);
+    if (r.tag) {
+      var th = size + 2, gx = CP.tx + x.mk, ty = size - 5;
+      ops.push({ t: 'rect', x: gx + .6, y: y + (lh - th) / 2, w: x.tagW - 7 - 1.2, h: th, r: 4, o: .6, line: 1.2 });
+      text(gx + 6, y, lh, ty, r.tag, .95, true, bad);
+    }
+    x.lines.forEach(function(C, q){
+      var b = y + lh > CP.H - CP.bottom + 1.5; if (b) lost++;
+      runs(CP.tx + (q ? 0 : x.mk + x.tagW), y, lh, size, C, o, r.kind === 'key', b ? { bad: true } : null); y += lh; cnt++;
+    });
+    if (r.kind === 'key') ops.push({ t: 'rect', x: CP.tx - 9, y: y0 + 4, w: 3, h: y - y0 - 8, r: 1.5, o: 1 });
+  });
+  return { ops: ops, size: size, lines: cnt, over: over, lost: lost, titleLines: TL.length };
+}
+function cpSvg(cards, i){
+  var d = cpDraw(cards[i], i, cards.length, cpPlan(cards), cards);
+  function n(x){ return Math.round(x * 100) / 100; }
+  return '<svg class="cpSvg" viewBox="0 0 ' + CP.W + ' ' + CP.H + '" role="img" aria-label="' + esc(cpSecName(cards[i].sec) + ' — ' + String(cards[i].title).replace(/\*\*/g, '')) + '">' + d.ops.map(function(o){
+    if (o.t === 'rect') return '<rect x="' + n(o.x) + '" y="' + n(o.y) + '" width="' + n(o.w) + '" height="' + n(o.h) + '" rx="' + o.r + '"' + (o.line ? ' class="ln" stroke-opacity="' + o.o + '" stroke-width="' + o.line + '"' : ' fill-opacity="' + o.o + '"') + '/>';
+    return '<text x="' + n(o.x) + '" y="' + n(o.y) + '" font-size="' + n(o.s) + '" textLength="' + n(o.w) + '" lengthAdjust="spacingAndGlyphs"' + (o.b ? ' class="b' + (o.inv ? ' inv' : '') + (o.bad ? ' bad' : '') + '"' : o.bad ? ' class="bad"' : '') + ' fill-opacity="' + o.o + '">' + esc(o.v) + '</text>';
+  }).join('') + '</svg>';
+}
+/* ── 만들기(AI) — 정본은 이 지침 하나(프롬프터 문체 지침 문서와 따로) ── */
+var P_CARDPM = [
+'당신은 영락대학부 설교자의 강단 「카드 프롬프터」 편집 비서다. 설교자는 원고를 이미 충분히 익혔고, AR 안경에 카드 한 장을 띄워 둔 채 몇 분씩 회중을 보며 말한다. 카드는 읽는 글이 아니라 「다음에 할 말을 한눈에 떠올리게 하는 지도」다. 설교 한 편에서 카드를 넘기는 횟수가 적을수록 좋다.',
+'입력(JSON): 제목 · 본문 · 핵심메시지 · 대지 · 기준(「프롬프터원고」·「원고전문」·「카드원고」 가운데 실제로 설교할 최종본) · 그 글들 · 전환(있을 때만 — [{n, 종류, 문장}]: 원고에서 n번 이미지로 바뀌는 문장, 종류는 「일반」/「본문」).',
+'할 일: 기준 글의 순서와 내용을 지키며 설교 한 편을 섹션 카드 5~8장으로 줄인다.',
+'',
+'【카드 나누기】',
+'- 서론 1장 · 대지마다 1~2장 · 결론 1장. 전체 5~8장. 대지가 셋이면 대지마다 1~2장, 둘이면 대지마다 2장, 넷이면 긴 대지만 2장까지.',
+'- 한 대지를 두 장으로 나누는 때: 그 대지의 단서가 8줄에 다 들어가지 않을 때(전환이 다섯 넘게 걸린 대지는 거의 두 장). 나누는 자리는 본문 풀이에서 예화·적용으로 넘어가는 곳처럼 말의 마디가 바뀌는 곳이다.',
+'- 기준 글의 큰 장면(본문 인용 · 예화 · 적용)은 하나도 통째로 빠지지 않게 한다. 빠지면 설교자가 그 대목을 건너뛴다.',
+'',
+'【카드 한 장의 크기 — 반드시】',
+'- 첫 줄 제목 + 단서 5~8줄. 안경 화면에 본문은 여덟 줄까지 들어간다.',
+'- 한 줄 = 단서 하나 = 화면 한 줄. 한 줄은 28칸까지이고(한글 1칸, 띄어쓰기 0.3칸, 숫자 0.7칸, 부호 0.4칸, 성경 장절 이름표는 5칸쯤), 16~26칸이 좋다. 넘치면 화면에서 두 줄로 꺾여 여덟 줄에서 한 줄을 더 쓴다 — 꺾이는 단서는 카드마다 둘을 넘기지 않는다.',
+'- 다 쓴 뒤 카드마다 화면 줄 수를 세어 여덟을 넘으면 단서를 더 줄이거나 그 대지를 두 장으로 나눈다.',
+'',
+'【단서 쓰는 법】',
+'- 말의 마디 하나를 한 줄에: 그 대목에서 꼭 나와야 할 말을 명사·명사형이나 짧은 어절로. 설명하는 문장을 그대로 옮기지 않는다.',
+'- 흐름은 기호로 보인다: 「→」 이어짐·결과, 「↔」 맞섬, 「=」 뜻. 한 줄에 하나까지만 쓰고, 기호 없이도 뜻이 통하면 쓰지 않는다.',
+'- 「**낱말**」 = 안경에서 밝게 보이는 낱말. 그 줄을 떠올리게 하는 핵심 낱말 하나(2~7자)에만. 한 줄에 하나, 모든 줄에 넣지 않아도 된다.',
+'- 연도·나이·횟수·비율 같은 숫자와 사람·땅·책·단체 이름, 낱말 풀이는 외워 말하기 어려우므로 빠뜨리지 않고 기준 글과 똑같이 적는다.',
+'- 성경 인용: 「요 14:1 "근심하지 말라"」처럼 약어 장:절로 줄을 시작하고, 설교자가 붙들어 풀이하는 토막만 따옴표 안에 본문 글자 그대로 옮긴다(전문은 성경과 화면에 있다). 토막 안의 글자는 바꾸지 않는다. 짧은 풀이는 그 뒤나 다음 줄에.',
+'- 예화: 「ex) 」로 시작해 제목 대신 첫 장면을 알아볼 단서 한 줄, 이어서 줄거리 단서 1~2줄. 예화가 본문과 만나는 말을 꼭 남긴다.',
+'- 「★ 」 = 설교자가 적힌 그대로 말할 맺음 한 문장. 카드마다 마지막 줄에 하나만, 기준 글에 있는 문장을 말투까지 그대로(길면 앞뒤만 덜어 50칸 안으로). 새로 지어내지 않는다.',
+'',
+'【제목 줄】',
+'- 「[서론] …」「[1] …」「[2] …」「[결론] …」. 괄호 안은 서론·결론·대지 번호뿐이다. 한 대지가 두 장이면 둘 다 같은 번호로 쓴다.',
+'- 대지의 첫 카드 제목 = 기준 글의 대지 제목 문장 그대로(번호와 끝 마침표만 뺀다). 둘째 카드와 서론·결론의 제목 = 그 카드가 하려는 말 한마디(22칸 안, 기준 글의 낱말로).',
+'',
+'【이미지 전환 — 하나도 빠뜨리지 않는다(반드시)】',
+'- 「전환」마다 정확히 한 번, 번호 순서대로, 그 문장의 내용이 시작되는 줄 맨 앞에 「▶N 」을 붙인다. 종류가 「본문」이면 「▶본N 」이고 그 성경 인용 줄 앞이다.',
+'- 대지 제목 문장에서 바뀌는 전환만 제목 줄 맨 앞에 붙인다(「▶5 [1] …」). 그 밖에는 단서 줄 앞이다.',
+'- 한 줄에 전환은 하나다. 전환 문장마다 자기 단서 줄을 두어 「이 말을 시작할 때 이미지가 바뀐다」가 보이게 한다.',
+'- 「전환」이 없으면 기준 글 줄 앞에 있는 「▶N」·「▶본N」을 같은 자리에 옮긴다. 그것도 없으면 표시를 넣지 않는다.',
+'- 다 쓴 뒤 번호를 처음부터 끝까지 세어 빠진 번호·두 번 쓴 번호·뒤바뀐 번호가 없는지 확인한다.',
+'',
+'【형식】',
+'- 카드 사이에만 빈 줄 한 줄. 카드 안에는 빈 줄이 없다.',
+'- 기준 글에 없는 사실·숫자·인용·예화는 넣지 않는다.',
+'',
+'【예시 — 여호수아 24장 설교의 두 장】',
+'[서론] 오늘, 답을 기다리시는 하나님\n▶2 카톡으로 **고백**하고 답 기다려 본 적?\n휴대폰을 몇 번이나 뒤집어 봄\n▶3 **110세** 여호수아, 생애 마지막 → 온 이스라엘을 세겜에\n하나님이 하신 일을 처음부터 다시 들려줌\n★ 그런 뒤에 이렇게 묻습니다',
+'\n▶4 [1] 마음 한편의 다른 이름을 정리하십시오\n▶본5 수 24:14 "너희의 조상들이 … 섬기던 신들을 치워 버리고"\n하나님의 백성에게 **다른 신**이 있었다?\n▶6 ex) **다섯 신**의 이름표 - 성공·공정·힘·감정·이성\n연봉과 간판 = 성공의 신, 받은 만큼만 = 공정의 신\n동기 공 슬쩍 = 힘, 사랑이면 됐지 = 감정, 봉사는 비효율 = 이성\n★ 우리는 우상이라 하지 않고 \'현실\'이라 부릅니다',
+'',
+'출력은 카드 글만 — 머리말·설명·코드 블록 없이, 첫 카드부터 마지막 카드까지.'
+].join('\n');
+function cpTidy(out){
+  var t = String(out || '').replace(/\r/g, '').replace(/^\s*```[a-z]*\s*\n?/i, '').replace(/\n?```\s*$/, '');
+  var k = t.search(/^[ \t]*(?:▶본?\d+[ \t]*)*\[[^\]\n]{1,10}\]/m); if (k > 0) t = t.slice(k);   /* 첫 카드 앞 군말 */
+  return cpSplit(t).join('\n\n');
+}
+function cpMarksOf(text){
+  var out = []; prMarksParse(text).lines.forEach(function(L){ (L.marks || []).forEach(function(m){ out.push(m); }); }); return out;
+}
+/* 받은 글에서 고칠 것 — 카드 수 · 넘친 카드 · 꺾인 줄이 너무 많은 카드 · 전환 번호. want = [{n, scr}] */
+function cpIssues(text, want, pts){
+  var cards = cpSplit(text).map(cpCard), plan = cpPlan(cards), out = [], n = cards.length, lo = Math.min(5, (pts || 3) + 2);
+  if (n < lo || n > 8) out.push('카드가 ' + n + '장입니다 — ' + lo + '~8장으로.');
+  cards.forEach(function(c, i){
+    var d = cpDraw(c, i, n, plan, cards);
+    if (!c.sec) out.push((i + 1) + '번째 카드에 제목 줄 「[…] …」이 없습니다.');
+    if (d.over) out.push((i + 1) + '번째 카드(' + cpSecName(c.sec) + ')가 화면보다 ' + d.lost + '줄 깁니다 — 단서를 줄이거나 나눕니다.');
+  });
+  if (n && cards[0].sec !== '서론') out.push('첫 카드는 [서론] 입니다.');
+  if (n && cards[n - 1].sec !== '결론') out.push('마지막 카드는 [결론] 입니다.');
+  if (want && want.length) {
+    var got = cpMarksOf(text), cnt = {}, prev = 0, back = [];
+    got.forEach(function(m){ cnt[m.n] = (cnt[m.n] || 0) + 1; if (m.n < prev) back.push(m.n); prev = Math.max(prev, m.n); });
+    var miss = want.filter(function(w){ return !cnt[w.n]; }), dup = Object.keys(cnt).filter(function(k){ return cnt[k] > 1; }), ex = Object.keys(cnt).filter(function(k){ return !want.some(function(w){ return w.n === +k; }); });
+    if (miss.length) out.push('빠진 전환 번호: ' + miss.map(prMarkTok).join(' '));
+    if (dup.length) out.push('두 번 쓴 전환 번호: ' + dup.join(' '));
+    if (ex.length) out.push('전환에 없는 번호: ' + ex.join(' '));
+    if (back.length) out.push('순서가 뒤바뀐 전환 번호: ' + back.join(' '));
+  }
+  return out;
+}
+/* 다시 받아도 남은 전환 번호 문제는 코드로 — 표에 없거나 두 번째인 표시는 지우고, 빠진 번호는 바로 앞 번호와 같은 줄에 둔다 */
+function cpMarksFix(text, want){
+  if (!want || !want.length) return { text: text, guessed: [] };
+  var P = prMarksParse(text), by = {}, at = {}, guessed = [], prev = 0;
+  want.forEach(function(w){ by[w.n] = w; });
+  P.lines.forEach(function(L, li){
+    if (L.blank) return;
+    L.marks = L.marks.filter(function(m){ if (!by[m.n] || at[m.n] != null || m.n < prev) return false; at[m.n] = li; prev = m.n; m.scr = !!by[m.n].scr; return true; });
+  });
+  var firstLi = P.lines.findIndex(function(L){ return !L.blank; });
+  if (firstLi < 0) return { text: text, guessed: [] };
+  var last = P.lines.findIndex(function(L, li){ return li > firstLi && !L.blank; }); if (last < 0) last = firstLi;
+  want.slice().sort(function(a, b){ return a.n - b.n; }).forEach(function(w){
+    if (at[w.n] != null) { last = at[w.n]; return; }
+    P.lines[last].marks.push({ n: w.n, scr: !!w.scr }); guessed.push(w.n);
+    P.lines[last].marks.sort(function(a, b){ return a.n - b.n; });
+  });
+  return { text: prMarksBuild(P), guessed: guessed };
+}
+/* 기준 = 실제로 설교할 최종본: 고친 프롬프터 원고가 있으면 그것(그 뒤에 원고를 손으로 고쳤으면 원고), 없으면 원고, 그것도 없으면 카드원고 */
+function cpBase(c){
+  var at = (c && c.docAt) || {};
+  if (docFilled(c, 'P') && (at.M || 0) <= (at.P || 0)) return 'P';
+  return docFilled(c, 'M') ? 'M' : docFilled(c, 'P') ? 'P' : docFilled(c, 'C') ? 'C' : null;
+}
+function cpSig(c, d){ return d ? prHash(docText(c, d)) : ''; }
+function cpWant(c, id, rows){
+  if (rows && rows.length) return rows.map(function(r){ return { n: r.n, scr: !!r.scr }; });
+  var seen = {}, src = docFilled(c, 'P') ? String(c.prompter) : '';
+  return cpMarksOf(src).filter(function(m){ if (seen[m.n]) return false; seen[m.n] = 1; return true; });
+}
+var _cpBusy = false;
+async function cpGen(opts){
+  opts = opts || {};
+  var c0 = state.compose, id0 = state.editing || '', base = cpBase(c0);
+  if (!base) { toast('원고가 비어 있습니다 — 카드 프롬프터는 원고나 프롬프터 원고를 바탕으로 만듭니다.'); return false; }
+  if (_cpBusy) return false;
+  if (!aiKey()) { toast('Claude API 키가 없어 카드 프롬프터를 만들지 못했습니다 — 설정에 키를 넣어 주세요.'); return false; }
+  if (!opts.auto && cpText(c0) && !await uiConfirm('지금 카드 프롬프터를 새로 만든 카드로 바꿀까요?\n고친 내용은 사라집니다(바로 ⌘Z 로 되돌릴 수 있습니다).')) return false;
+  var meta = collectCompose(), rows = null, ms = '';
+  try { rows = id0 ? cardTransRows(meta, id0) : null; } catch (e) {}
+  try { ms = String(assembleText() || '').trim(); } catch (e) {}
+  var NAME = { P: '프롬프터원고', M: '원고전문', C: '카드원고' }, sig = cpSig(c0, base), gen = transGenOf(id0), want = cpWant(c0, id0, rows);
+  var input = { '제목': meta['제목'], '본문': meta['본문'], '핵심메시지': meta['핵심메시지'], '대지': meta['대지'], '기준': NAME[base] };
+  if (base === 'P') input['프롬프터원고'] = String(c0.prompter);
+  if (ms) input['원고전문'] = ms;
+  if (base === 'C') input['카드원고'] = cardsJoin(c0.cards || []);
+  if (rows && rows.length) input['전환'] = rows.map(function(r){ return { n: r.n, '종류': r.scr ? '본문' : '일반', '문장': r.text }; });
+  var pts = (String(meta['대지'] || '').match(/^\s*\d+\./gm) || []).length || 3, t, bad;
+  _cpBusy = true;
+  try {
+    t = cpTidy(await callClaude(P_CARDPM, JSON.stringify(input), 32000, aiTick('카드 프롬프터'), 'prompter'));
+    if (cpSplit(t).length < 2) throw new Error('AI 응답이 비어 있거나 카드로 나뉘지 않았습니다');
+    bad = cpIssues(t, want, pts);
+    if (bad.length) {   /* 한 번만 고쳐 받는다 — 나빠졌으면 처음 것을 쓴다 */
+      try {
+        var t2 = cpTidy(await callClaude(P_CARDPM, JSON.stringify(Object.assign({}, input, { '지난 답': t, '고칠 것': bad, '부탁': '「지난 답」에서 「고칠 것」만 고쳐 카드 전체를 다시 낸다. 나머지 글은 그대로 둔다.' })), 32000, aiTick('카드 프롬프터 다듬기'), 'prompter'));
+        var bad2 = cpSplit(t2).length < 2 ? null : cpIssues(t2, want, pts);
+        if (bad2 && bad2.length < bad.length) { t = t2; bad = bad2; }
+      } catch (e2) {}
+    }
+  } catch (e) {
+    _cpBusy = false;
+    if (state.compose === c0 && await aiFailAsk('카드 프롬프터를 받지 못했습니다.', e, '그대로 두기')) return cpGen({ auto: true });
+    return false;
+  }
+  _cpBusy = false;
+  if (state.compose !== c0) { toast('카드 프롬프터가 왔지만 다른 설교로 옮겨 가 넣지 않았습니다 — 그 설교에서 다시 만들어 주세요.'); return false; }
+  var fx = cpMarksFix(t, want);
+  c0.cardPm = { text: fx.text, src: base, sig: sig, gen: gen }; c0._cpAt = Date.now();
+  _cp.cur = 0;
+  cpSave(true);
+  if (cpOn()) renderEditor();
+  var n = cpSplit(fx.text).length, left = cpIssues(fx.text, null, pts);
+  toast(NAME[base].replace('원고전문', '원고').replace('프롬프터원고', '프롬프터 원고') + '를 기준으로 카드 ' + n + '장을 만들었습니다 — ' + (n - 1) + '번 넘기면 끝까지 갑니다.'
+    + (want.length ? ' 이미지 전환 ' + want.length + '곳 표시' + (fx.guessed.length ? '(#' + fx.guessed.join(' #') + ' 은 자리를 못 찾아 앞 전환과 같은 줄 — 확인해 주세요)' : '') + '.' : '')
+    + (left.length ? ' ' + left[0] : ''));
+  return true;
+}
+/* ── 저장 — 시트 파일맵 cardPm(고친 키만 보낸다 — v804). 새 설교는 첫 [저장]으로 ID 를 받은 뒤 ── */
+var _cpSaveT = 0;
+function cpPut(id, c){
+  if (!id || !findSermon(id) || !c || !c.cardPm) return;
+  var old = fmOf(findSermon(id)).cardPm || {}, o = c.cardPm;
+  if (String(old.text || '') === String(o.text || '') && String(old.sig || '') === String(o.sig || '')) return;
+  setSermonFileMap(id, 'cardPm', { v: 1, text: String(o.text || ''), src: o.src || '', sig: o.sig || '', gen: o.gen || '', w: cpCols(CP.sizes[0]), at: c._cpAt || Date.now() });
+}
+function cpSave(now){
+  var c = state.compose, id = state.editing || '';
+  clearTimeout(_cpSaveT);
+  try { saveComposeDraftSoon(); } catch (e) {}
+  if (!id) return;
+  if (now) cpPut(id, c); else _cpSaveT = setTimeout(function(){ cpPut(id, c); }, 900);
+}
+/* 작성 버퍼 ↔ 파일맵 — 다른 기기에서 고친 것이 더 새것이면 받고, 이 버퍼가 새것이면(⌘Z · 첫 저장 뒤) 보낸다 */
+function cpSync(){
+  var c = state.compose, id = state.editing || ''; if (!c || !id) return;
+  var fm = fmOf(findSermon(id)).cardPm;
+  if (fm && fm.text && (!c.cardPm || (+fm.at || 0) > (+c._cpAt || 0))) { c.cardPm = { text: String(fm.text), src: fm.src || '', sig: fm.sig || '', gen: fm.gen || '' }; c._cpAt = +fm.at || 0; return; }
+  if (c.cardPm && c.cardPm.text && String((fm && fm.text) || '') !== String(c.cardPm.text)) { c._cpAt = Date.now(); cpPut(id, c); }
+}
+/* 이미지 #N 삭제·추가 — 카드의 ▶N 도 같은 규칙으로(imgPrShift 에서 부른다) */
+function cpBarShift(id, N, ins){
+  var c = state.compose, mine = !!c && (id ? String(state.editing || '') === String(id) : !state.editing), r;
+  if (mine) cpSync();
+  if (mine && cpText(c)) {
+    r = prBarShift(c.cardPm.text, N, ins); if (!r.changed) return false;
+    c.cardPm.text = r.text; c._cpAt = Date.now(); cpSave(true);
+    try { if (cpView()) cpMount(); } catch (e) {}
+    return true;
+  }
+  var s = id ? findSermon(id) : null, fm = s && fmOf(s).cardPm; if (!fm || !fm.text) return false;
+  r = prBarShift(fm.text, N, ins); if (!r.changed) return false;
+  setSermonFileMap(id, 'cardPm', Object.assign({}, fm, { text: r.text, at: Date.now() }));
+  return true;
+}
+/* ── 작성창 ── */
+function cpEditorHtml(){
+  function tb(op, label, tip){ return '<button type="button" class="cdTb" data-cp="' + op + '" title="' + esc(tip) + '">' + label + '</button>'; }
+  return '<div class="cpView">' +
+    '<div class="cdBar pmBar"><span class="cdSum cpSum"></span><span class="cdBarActs">' +
+      '<button class="btn sub mini" type="button" data-cp="ai" title="원고(고친 프롬프터 원고가 있으면 그것)를 섹션 카드 5~8장으로 줄입니다 — AI">' + uiIco('spark') + ' <span class="cpAiLb">AI로 다시 만들기</span></button>' +
+      '<button class="btn sub mini" type="button" data-cp="play" title="안경 화면을 화면 가득 띄워 카드를 넘겨 봅니다">' + uiIco('monitor') + ' 연습</button>' +
+    '</span></div>' +
+    '<div class="pmWarn cpWarn" hidden></div>' +
+    '<div class="cpEmpty" hidden></div>' +
+    '<div class="cpBody"><div class="cpScr cpBig" aria-live="polite"></div>' +
+      '<div class="cpNav">' + tb('prev', '←', '앞 카드 (PageUp)') + '<span class="cpPos"></span>' + tb('next', '→', '다음 카드 (PageDown)') + '</div>' +
+      '<div class="cpGrid" role="group" aria-label="카드 전체"></div>' +
+      '<label class="cpLab" for="cpTa">이 카드의 글</label>' +
+      '<textarea id="cpTa" class="cpTa" spellcheck="false" autocomplete="off" rows="9"></textarea>' +
+      '<div class="cpLeg"><span><b>[1] 제목</b> 첫 줄</span><span><b>▶7</b> 이미지 전환</span><span><b>▶본6</b> 본문 이미지</span><span><b>**낱말**</b> 밝게</span><span><b>요 14:1</b> 말씀</span><span><b>ex)</b> 예화</span><span><b>★</b> 그대로 말할 맺음</span><span><b>빈 줄</b> 카드 나누기</span></div>' +
+    '</div></div>';
+}
+function cpCards(){ return _cp.blocks.map(cpCard); }
+function cpSum(cards){
+  var v = cpView(); if (!v) return;
+  var c = state.compose, id = state.editing || '', n = cards.length, plan = cpPlan(cards), over = [], msg = [];
+  cards.forEach(function(x, i){ if (cpDraw(x, i, n, plan, cards).over) over.push(i + 1); });
+  v.querySelector('.cpSum').innerHTML = n ? '<b>카드 ' + n + '장</b> · 한 줄 ' + cpCols(CP.sizes[0]) + '칸'
+    + (over.length ? ' · <span class="pmOverTx">넘침 ' + over.join('·') + '번</span>' : '') + ' · ' + (id ? '저절로 저장' : '설교를 저장하면 함께 저장') : '카드 프롬프터';
+  if (n && c.cardPm) {
+    var b = c.cardPm.src && docFilled(c, c.cardPm.src) ? c.cardPm.src : '';
+    if (b && c.cardPm.sig && c.cardPm.sig !== cpSig(c, b)) msg.push('카드를 만든 뒤에 ' + DOC_NAME[b] + '가 바뀌었습니다 — 바뀐 대목을 여기서 고치거나 [AI로 다시 만들기]를 누르세요.');
+    var tr = id ? sermonTrans(id) : null;
+    if (tr && tr.length) {
+      var has = {}, miss = []; cpMarksOf(cpText(c)).forEach(function(m){ has[m.n] = 1; });
+      normalizeTransTable(tr).forEach(function(r){ if (!has[r.n]) miss.push('#' + r.n); });
+      if (String(c.cardPm.gen || '') !== transGenOf(id)) msg.push('카드를 만든 뒤에 이미지 전환표를 새로 잡았습니다 — 전환 번호를 맞추려면 [AI로 다시 만들기]를 누르세요.');
+      else if (miss.length) msg.push('카드에 없는 이미지 전환: ' + miss.join(' ') + ' — 그 말이 시작되는 줄 맨 앞에 「▶번호」를 넣어 주세요.');
+    }
+  }
+  var w = v.querySelector('.cpWarn'); w.hidden = !msg.length; w.innerHTML = msg.map(esc).join('<br>');
+}
+var cpSumSoon = debounce(function(){ if (cpView()) cpSum(cpCards()); }, 300);
+function cpPaint(keepTa){
+  var v = cpView(); if (!v) return;
+  var cards = cpCards(), n = cards.length, e = v.querySelector('.cpEmpty'), ta = v.querySelector('.cpTa');
+  v.querySelector('.cpBody').hidden = !n; e.hidden = !!n;
+  v.querySelector('.cpAiLb').textContent = n ? 'AI로 다시 만들기' : 'AI로 만들기';
+  v.querySelector('[data-cp="play"]').disabled = !n;
+  if (!n) { e.textContent = cpBase(state.compose) ? '아직 카드가 없습니다. [AI로 만들기]를 누르면 원고를 섹션 카드 5~8장으로 줄입니다.' : '원고가 비어 있습니다. 원고를 쓴 뒤 여기서 카드를 만듭니다.'; cpSum(cards); return; }
+  _cp.cur = Math.max(0, Math.min(n - 1, _cp.cur));
+  v.querySelector('.cpBig').innerHTML = cpSvg(cards, _cp.cur);
+  v.querySelector('.cpPos').textContent = (_cp.cur + 1) + ' / ' + n;
+  v.querySelector('[data-cp="prev"]').disabled = _cp.cur < 1;
+  v.querySelector('[data-cp="next"]').disabled = _cp.cur >= n - 1;
+  var plan = cpPlan(cards);
+  v.querySelector('.cpGrid').innerHTML = cards.map(function(c, i){
+    var o = cpDraw(c, i, n, plan, cards).over;
+    return '<button type="button" class="cpTh' + (i === _cp.cur ? ' on' : '') + (o ? ' over' : '') + '" data-cpcard="' + i + '" aria-pressed="' + (i === _cp.cur) + '"><span class="cpScr">' + cpSvg(cards, i) + '</span><span class="cpNo">' + (i + 1) + ' · ' + esc(cpSecName(c.sec) + (plan[i].of > 1 ? ' ' + plan[i].k + '/' + plan[i].of : '')) + '</span></button>';
+  }).join('');
+  if (!keepTa && ta.value !== _cp.blocks[_cp.cur]) ta.value = _cp.blocks[_cp.cur];
+  cpSumSoon();
+}
+function cpCommit(){
+  var c = state.compose, t = _cp.blocks.filter(function(b){ return b.trim(); }).join('\n\n');
+  if (cpText(c) === t) return;
+  c.cardPm = Object.assign({ src: '', sig: '', gen: transGenOf(state.editing || '') }, c.cardPm || {}, { text: t }); c._cpAt = Date.now();
+  cpSave();
+}
+function cpGo(i){
+  var b = _cp.blocks[_cp.cur];
+  if (b != null && !b.trim() && _cp.blocks.length > 1) { _cp.blocks.splice(_cp.cur, 1); if (i > _cp.cur) i--; }   /* 비운 카드를 떠나면 지운다 */
+  _cp.cur = Math.max(0, Math.min(_cp.blocks.length - 1, i)); cpPaint();
+}
+function cpMount(){
+  cpSync(); _cp.blocks = cpSplit(cpText(state.compose));
+  if (_cp.comp !== state.compose) { _cp.comp = state.compose; if (_cp.id !== (state.editing || '')) { _cp.id = state.editing || ''; _cp.cur = 0; } }
+  cpPaint(); pmNavRender();
+}
+async function cpEnter(){
+  var c = state.compose;
+  if (c.style !== '카드원고' && c.style !== '프롬프터') c.baseStyle = composeBaseStyle(c);
+  c.style = '프롬프터'; c.pmCard = true;
+  setStyleChips(); renderEditor();
+  try { saveComposeDraftSoon(); } catch (e) {}
+  if (!cpText(c)) { if (cpBase(c)) await cpGen({ auto: true }); else toast('원고가 비어 있습니다 — 원고를 쓴 뒤 [카드 프롬프터]를 누르면 카드를 만듭니다.'); }
+}
+(function(){
+  var pane = document.getElementById('editorPane'); if (!pane) return;
+  pane.addEventListener('click', function(e){
+    var t = e.target.closest && e.target.closest('.cpView [data-cpcard], .cpView [data-cp]'); if (!t || !pane.contains(t) || t.disabled) return;
+    if (t.dataset.cpcard != null) { cpGo(+t.dataset.cpcard); return; }
+    var op = t.dataset.cp;
+    if (op === 'prev') cpGo(_cp.cur - 1); else if (op === 'next') cpGo(_cp.cur + 1);
+    else if (op === 'play') pmPractice();
+    else if (op === 'ai') cpGen();
+  });
+  pane.addEventListener('input', function(e){
+    var ta = e.target; if (!ta.classList || !ta.classList.contains('cpTa')) return;
+    var v = ta.value, m = /\n[ \t]*\n+(?=\S)/.exec(v);
+    if (m && !e.isComposing) {   /* 빈 줄 뒤에 글 = 새 카드 */
+      _cp.blocks.splice(_cp.cur, 1, v.slice(0, m.index), v.slice(m.index + m[0].length)); _cp.cur++;
+      cpCommit(); cpPaint(); try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (x) {} return;
+    }
+    _cp.blocks[_cp.cur] = v; cpCommit(); cpPaint(true);
+  });
+  pane.addEventListener('keydown', function(e){
+    if (!e.target.classList || !e.target.classList.contains('cpTa') || e.isComposing || e.metaKey || e.ctrlKey) return;
+    if (e.key === 'PageDown') { e.preventDefault(); cpGo(_cp.cur + 1); } else if (e.key === 'PageUp') { e.preventDefault(); cpGo(_cp.cur - 1); }
+  });
+})();
 /* ── v737 프롬프터 연습 (목사님 요청 2026-11-01) — 프롬프터 보기에서 머리줄 [미리보기]를 누르면 안경 화면을 화면 가득(되면 브라우저 전체 화면) 띄우고 키보드로 넘긴다.
    글 = 안경에 실제로 가는 묶음(prFromEdit — 한 줄 W칸을 넘는 줄은 꺾고 3줄 넘는 묶음은 나눈 것)이라, 작성창의 빨간 넘침이 안경에서 어떻게 보일지도 여기서 본다.
    모양 = 작성창 한 장씩 보기와 같은 부품(위 3줄 · 상자 3줄 · 아래 2줄, 크기는 pmGeomSet). 글은 바꾸지 않는다.
@@ -14753,11 +15267,13 @@ function pmPrBuild(){
 function pmPrLayout(){
   var P = _pmPr; if (!P) return;
   var vw = window.innerWidth, vh = window.innerHeight, m = Math.round(Math.max(12, Math.min(vw, vh) * .03));
+  if (P.card) { P.ov.querySelector('.cpScr').style.width = Math.max(260, Math.min(vw - 2 * m, (vh - 2 * m) * CP.W / CP.H)) + 'px'; return; }   /* v822 카드 */
   pmGeomSet(P.ov, Math.max(260, Math.min(vw - 2 * m, (vh - 2 * m) * 600 / 350)), prOpt().width);
 }
 function pmPrPaint(){
   var P = _pmPr; if (!P) return;
   var B = P.B, i = P.i, n = B.length, prev = [], next = [], j, ov = P.ov;
+  if (P.card) { ov.querySelector('.cpScr').innerHTML = cpSvg(B, i); ov.querySelector('.pmPrPos').textContent = ''; return; }   /* v822 카드 — 쪽은 카드 안에 있다 */
   for (j = i - 1; j >= 0 && prev.length < PM_CTX_PREV; j--) prev = B[j].concat(prev);
   for (j = i + 1; j < n && next.length < PM_CTX_NEXT; j++) next = next.concat(B[j]);
   ov.querySelector('.pmPrev').innerHTML = pmCtxHtml(prev.slice(-PM_CTX_PREV), true, PM_CTX_PREV);
@@ -14778,20 +15294,21 @@ function pmPrUi(){
 }
 function pmPractice(){
   if (_pmPr) return;
-  var d = pmPrBuild();
+  var card = cpOn(), d = card ? { B: cpCards(), map: _cp.blocks.map(function(b, k){ return k; }), i: _cp.cur } : pmPrBuild();   /* v822 카드 프롬프터면 카드를 */
+  if (card && !d.B.length) { toast('연습할 카드가 없습니다 — [AI로 만들기]로 먼저 만드세요.'); return; }
   if (!d.B.length) { toast('연습할 프롬프터 원고가 없습니다 — 원고를 쓰거나 [카드원고]를 먼저 만드세요.'); return; }
   var ov = document.createElement('div');
-  ov.id = 'pmPrOv'; ov.className = 'pmView'; ov.tabIndex = -1;
+  ov.id = 'pmPrOv'; ov.className = card ? 'cpView' : 'pmView'; ov.tabIndex = -1;
   ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', '프롬프터 연습 — 안경 화면');
-  ov.innerHTML = '<div class="pmPage"><div class="pmScr">' +
+  ov.innerHTML = (card ? '<div class="cpScr" aria-live="polite"></div>' : '<div class="pmPage"><div class="pmScr">' +
       '<div class="pmCtx pmPrev" aria-hidden="true"></div>' +
       '<div class="pmBox" aria-live="polite"><div class="pmBk"></div></div>' +
-      '<div class="pmCtx pmNext" aria-hidden="true"></div></div></div>' +
+      '<div class="pmCtx pmNext" aria-hidden="true"></div></div></div>') +
     '<div class="pmPrPos" aria-hidden="true"></div>' +
     '<div class="pmPrHint">' + (matchMedia('(hover: none)').matches ? '오른쪽을 누르면 다음 · 왼쪽은 이전 · ✕ 닫기' : '→ ↓ Space 다음 · ← ↑ 이전 · Esc 닫기') + '</div>' +
     '<button type="button" class="pmPrX" aria-label="연습 닫기 (Esc)" title="닫기 (Esc)">✕</button>';
   document.body.appendChild(ov);
-  var P = _pmPr = { ov: ov, B: d.B, map: d.map, i: d.i, opener: document.activeElement, bodyOv: document.body.style.overflow, fsOn: false, uiT: 0, px: null, py: null };
+  var P = _pmPr = { card: card, ov: ov, B: d.B, map: d.map, i: d.i, opener: document.activeElement, bodyOv: document.body.style.overflow, fsOn: false, uiT: 0, px: null, py: null };
   document.body.style.overflow = 'hidden';
   pmPrLayout(); pmPrPaint(); pmPrUi();
   try { ov.focus({ preventScroll: true }); } catch (e) {}
@@ -14812,7 +15329,8 @@ function pmPrClose(){
   P.ov.remove(); document.body.style.overflow = P.bodyOv || '';
   if (P.fsOn) fmExitFull();
   var ei = P.map[P.i];
-  if (ei != null && state.compose && state.compose.style === '프롬프터' && pmView()) { if (_pm.mode === 'page') pmGo(ei); else _pm.cur = ei; }
+  if (P.card) { if (ei != null && cpOn() && cpView()) { _cp.cur = ei; cpPaint(); } }
+  else if (ei != null && state.compose && state.compose.style === '프롬프터' && pmView()) { if (_pm.mode === 'page') pmGo(ei); else _pm.cur = ei; }
   var op = P.opener;
   if (op && document.body.contains(op) && op.offsetParent !== null) try { op.focus({ preventScroll: true }); } catch (e) {}
 }
@@ -15814,6 +16332,7 @@ function prBarShift(text, N, ins){   /* ins(v770 이미지 추가) = 빼지 않�
 }
 function imgPrShift(id, N, ins){
   var changed = false, c = state.compose;
+  try { if (cpBarShift(id, N, ins)) changed = true; } catch (e) {}   /* v822 카드 프롬프터의 ▶N 도 */
   var mine = !!c && (id ? String(state.editing || '') === String(id) : !state.editing);
   if (mine && c.prompter && String(c.prompter).trim()) {
     var r = prBarShift(c.prompter, N, ins);
@@ -16038,7 +16557,8 @@ window.editDirect = function(){
 };
 function setStyleChips(){
   composeNormCard(state.compose);
-  $$('#c_style .chip').forEach(function(c){ c.classList.toggle('on', c.dataset.v === state.compose.style); });
+  var _sv = cpOn() ? '카드프롬프터' : state.compose.style;   /* v822 카드 프롬프터 = 프롬프터 보기 + pmCard */
+  $$('#c_style .chip').forEach(function(c){ c.classList.toggle('on', c.dataset.v === _sv); });
   document.body.classList.toggle('cardView', state.compose.style === '카드원고');   /* v635 카드원고 보기 */
   document.body.classList.toggle('prView', state.compose.style === '프롬프터');   /* v697 프롬프터 보기 */
   document.body.classList.toggle('freeView', state.compose.style === '자유원고');   /* v723 자유원고 — [구조] 탭은 원고에서 찾은 대지 */
@@ -16595,6 +17115,9 @@ $$('#c_style .chip').forEach(function(ch){
     var from = state.compose.style;
     var to = ch.dataset.v;
     var c = state.compose;
+    if (to === '카드프롬프터') { await cpEnter(); return; }   /* v822 — 비어 있으면 AI 로 만든다 */
+    if (to === '프롬프터' && cpOn()) { c.pmCard = false; await pmEnter(); return; }
+    if (to === '프롬프터') c.pmCard = false;
     if (from === to) {   /* v700: 비어 있는 스타일의 칩을 다시 누르면 기준 문서에서 만든다 */
       setStyleChips();
       var d0 = docOfStyle(to);
@@ -17022,7 +17545,7 @@ function renderEditor(){
   } else if (c.style === '카드원고') {
     html += cardEditorHtml(c);   /* v635 — 가로 카드(한 장 = 한 쪽) */
   } else if (c.style === '프롬프터') {
-    html += pmEditorHtml();   /* v697 — MemoMind 안경 화면 */
+    html += c.pmCard ? cpEditorHtml() : pmEditorHtml();   /* v697 — MemoMind 안경 화면 · v822 카드 프롬프터 */
   } else {
     /* 서론 — 조각별로(v580): 서론 내용 칸 / 도입 예화(제목은 왼쪽 칸, 여기선 본문) */
     var _isegs = introSegs(c), _iN = 0, _iTot = _isegs.filter(function(g){ return g.k === 'ill'; }).length, _bN = 0;
@@ -17079,7 +17602,7 @@ function renderEditor(){
   $('#editorPane').innerHTML = html;
   updateAutoBits();
   if (c.style === '카드원고') { _cdFill = []; cardEdLayout(); requestAnimationFrame(cardEdLayout); setTimeout(cardDupOffer, 500); }   /* v665 옛 초안의 인용 중복 */
-  if (c.style === '프롬프터') { pmMount(); edSecMetaSync(); }
+  if (c.style === '프롬프터') { if (c.pmCard) cpMount(); else pmMount(); edSecMetaSync(); }
   cuAfter();
 }
 /* 자동 반영부만 갱신 (작성 중 포커스 유지) */
@@ -17981,6 +18504,7 @@ function clearCompose(){
 function editSermonFill(id, noNav){
   var _keepCard = !!(state.compose && state.compose.style === '카드원고' && String(state.editing || '') === String(id));   /* v635: 같은 설교를 다시 받을 땐 카드원고 보기 유지 */
   var _keepPm = !!(state.compose && state.compose.style === '프롬프터' && String(state.editing || '') === String(id));   /* v697: 프롬프터 보기도 */
+  var _keepCp = _keepPm && !!state.compose.pmCard;   /* v822 카드 프롬프터 보기도 */
   if (heldApply(true)) saveData();   /* v576: 이전 버퍼의 보류분(과 이 설교의 더 새 원격본) 반영 */
   var s = findSermon(id);
   if (!s) { toast('설교를 찾지 못했습니다 — 다른 기기에서 삭제되었을 수 있습니다.'); return; }
@@ -18024,7 +18548,7 @@ function editSermonFill(id, noNav){
   c.cards = String(s['카드원고'] || '').trim() ? cardsSplit(s['카드원고']) : null;   /* v635 카드원고 문서 */
   var _pj = prCellParse(s['프롬프터원고']); c.prompter = _pj ? _pj.text : null; c.prompterBase = _pj ? (_pj.base || null) : null;   /* v698 프롬프터 원고(별도 칸) */
   if (_keepCard && c.cards) c.style = '카드원고';
-  if (_keepPm) c.style = '프롬프터';
+  if (_keepPm) { c.style = '프롬프터'; c.pmCard = _keepCp; }
   /* 구상 단계(서론 미작성)면 주제근거를 서론의 바탕으로 채운다 */
   if (!String(c.intro || '').trim()) {
     var _jeok = ((String(s['비고'] || '').match(/주제 근거:\s*([\s\S]*?)(?:\s*\/\s*(?:주간묵상|상황):|$)/) || [])[1] || '').trim();
@@ -21827,7 +22351,7 @@ var AI_FEATURES = [
   { k: 'devoplan', label: '묵상 본문 배분',   def: 'auto:sonnet',      effort: 'high', desc: '시리즈 묵상집의 날짜별 본문 나누기' },
   { k: 'ocr',      label: '원고·교재 읽기',   def: 'auto:sonnet',      effort: 'high', desc: '구역권찰 — 설교·교재 이미지와 스캔 PDF 옮겨 적기' },
   { k: 'cardtrans', label: '카드원고·프롬프터 전환 시점', def: 'auto:sonnet', effort: 'medium', desc: '카드원고·프롬프터 원고에 이미지 전환 표시 자리 찾기(전환표의 원고 문장 ↔ 카드원고 줄·프롬프터 묶음, 글은 바꾸지 않음)' },
-  { k: 'prompter', label: '프롬프터 원고', def: 'auto:opus', effort: 'high', desc: 'MemoMind 안경 프롬프터 — 카드원고를 목사님 문체(3줄 묶음·말하듯)로 다시 쓰기 [AI로 다시 쓰기]' },
+  { k: 'prompter', label: '프롬프터 원고', def: 'auto:opus', effort: 'high', desc: 'MemoMind 안경 프롬프터 — 카드원고를 목사님 문체(3줄 묶음·말하듯)로 다시 쓰기 [AI로 다시 쓰기] · 카드 프롬프터(섹션 카드 5~8장)' },
   { k: 'imgprompt', label: '이미지 프롬프트 다시 쓰기', def: 'auto:sonnet', effort: '', desc: '이미지 낱장 재생성 창 — 한국어 설명을 반영해 영문 장면 프롬프트를 다시 쓰기' },
   { k: 'illocr',   label: '예화 이미지 인식', def: 'auto:haiku',       effort: '',     desc: '예화 사진·캡처 글 옮겨 적기(인식 뒤 다듬기는 「기본 생성」 모델)' },
   { k: 'bandcrop', label: '상단 띠 자리 잡기', def: 'auto:haiku',      effort: '',     desc: '1부 예배용 상단 띠 — 만든 그림에서 인물 머리·주제의 높이를 보고 띠를 자를 자리 정하기(그림마다 한 번)' }
@@ -40724,7 +41248,7 @@ window.openSeriesSermonPreview = function(){
 
 /* iOS standalone에서 100dvh가 짧게 잡혀 하단에 여백이 생기는 버그 해결:
    실제 보이는 높이(window.innerHeight)를 측정해 --app-h로 주입 (성경앱 검증 패턴) */
-var APP_VER = 'v821';
+var APP_VER = 'v822';
 var _appH = 0;
 /* 입력창 포커스(=소프트 키보드/피커가 떠 있는 동안)에는 높이를 고정한다.
    키보드가 뜰 때 visualViewport가 줄어드는 것을 따라 --app-h를 줄이면
@@ -44199,7 +44723,7 @@ function occKnobPaint(){
           var c = state.compose || {};
           L.push('작성 중 설교 ID: ' + (state.editing || '(새 설교 — 아직 시트에 없음)'));
           Object.keys(C_META).forEach(function(k){ var el = document.getElementById(C_META[k]); var v = el ? String(el.value || '').trim() : ''; if (v) L.push(k + ': ' + v); });
-          L.push('원고 형식: ' + composeBaseStyle(c) + (c.style === '카드원고' ? ' · 지금 카드원고 보기' : c.style === '프롬프터' ? ' · 지금 프롬프터(안경) 보기' : ''));
+          L.push('원고 형식: ' + composeBaseStyle(c) + (c.style === '카드원고' ? ' · 지금 카드원고 보기' : c.style === '프롬프터' ? (c.pmCard ? ' · 지금 카드 프롬프터(안경) 보기' : ' · 지금 프롬프터(안경) 보기') : ''));
           L.push('저장 안 한 변경: ' + (composeDirty() ? '있음' : '없음'));
           if (Array.isArray(c.cards)) L.push('카드원고: ' + c.cards.length + '장');
           if (inp.manuscript){
@@ -45653,6 +46177,7 @@ function cmReveal(el){
     ['주보내용 공유하기', 'compose', '#c_kakao', 'send', '카카오 카톡 주보'],
     ['설교 노트 · 나눔지', 'compose', '#c_sermonNote', 'clipboard', '핸드아웃 빈칸 나눔 질문 handout'],
     ['프롬프터 원고 (MemoMind 안경)', 'compose', '#c_style .chip[data-v="프롬프터"]', 'monitor', '안경 프롬프터 메모마인드 teleprompter 카드원고 연설 복사'],
+    ['카드 프롬프터 (섹션 카드 5~8장)', 'compose', '#c_style .chip[data-v="카드프롬프터"]', 'monitor', '안경 프롬프터 카드 섹션 요약 큐카드 이미지 전환'],
     ['요약본·주제어 생성', 'compose', '[data-req="설교요약"]', 'spark', '요약'],
     ['LTC 교재 만들기', 'compose', '[data-req="LTC교재"]', 'spark', '교재 리더'],
     ['집중 모드', 'compose', '.edFocusBtn', 'monitor', '글쓰기 포커스'],
